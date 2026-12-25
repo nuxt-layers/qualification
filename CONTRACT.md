@@ -1,8 +1,281 @@
-# Qualification — award-decision public contract facet (compatibility 1)
+# Qualification public contract
 
-**Status:** documentation target for `@nuxt-layers/qualification`, not a package release or implementation acceptance. This is the Credentials-facing published subset of the approved [Qualification conceptual specification](https://github.com/nuxt-layers/architecture/blob/master/docs/capabilities/qualification/capability-record.md), especially §§2.3–2.4, 3.1–3.3 and 5. All other conceptual requirements remain binding; this facet does not replace the full future Qualification contract.
+| Item | Declaration |
+|---|---|
+| Package | `@nuxt-layers/qualification` |
+| Capability | QualificationService; domain capability, service subtype |
+| Contract | Compatibility 1; 1.0.0-target, additive to existing QualificationAwardV1 facet |
+| Implementation | None: documentation only |
+| Release | None; intended package version 0.0.0 |
+| Verification | None; no implementation or operational compatibility established |
 
-Qualification alone determines awards. Credentials may independently issue a representation of a confirmed, permitted award; certification, legal recognition, issuer authority and current credential validity are separate facts. No Credentials dependency is required by Qualification.
+Qualification owns schemes and revisions, evidence and credit eligibility, verified awarding mandates, local award decisions, qualified external outcomes, appeals, corrections and teach-out. It does not own assessment marks, learning delivery, enrolment, identity, legal recognition or portable credentials. Eligibility, authority, award and credential status are separate. Credentials consumes award facts without a reverse dependency.
+
+## Install
+
+Target: install the latest accepted compatible development revision. Standalone ESM TypeScript server on supported Node; no required Nuxt, Vue or Nitro runtime. Optional Nuxt integration uses host framework peers and selected Theme Manager and UI. No mandatory Nuxt inheritance.
+
+| Export subpath | Public members |
+|---|---|
+| `.` | Server: composeQualification, QualificationRuntime, QualificationService, QualificationAwardV1 and contract types |
+| `./contracts` | Browser-safe types and declaration identifiers only |
+| `./client` | createQualificationClient (browser/server) |
+| `./nuxt` | Optional contribution, independently mounted catalogue, learner, administration |
+| `./testing` | Isolated owner substitute; operational configuration refused |
+
+One composition call; no private paths, consumer stores, relays, validators or business adapters.
+
+```ts
+import {composeQualification} from '@nuxt-layers/qualification'
+const qualification = await composeQualification({
+  database: host.qualificationDatabase,
+  utcAssurance: host.utcAssurance,
+  providers: host.qualificationProviders,
+  modes: {http: true, presentation: false}
+})
+```
+
+The host's selections are compatible scoped services and provisioned resources, not host-written domain logic. Set http:false for standalone service only. For optional Nuxt presentation, select modes.presentation as {catalogue:'/qualifications', learner:'/my-qualifications', administration:'/qualification-admin'} (each optional) and mount the returned contribution through ./nuxt in the existing host composition. No duplicate registration. All required setup and selected adapter wiring counts towards the 50-line ceiling; independently verify both modes later.
+
+## Settings
+
+Configuration owns effective values and change authority. Installation safety/capacity floor prevails; tenant may lower limits; group/user cannot override. Pin validated effective revision per command; missing required revision refuses consequential operation. No secret or legal/credit/authority rule in a technical setting. No separate settings endpoint. Defaults and constraints:
+
+| Setting | Type / default | Scope / constraints | Authority and activation |
+|---|---|---|---|
+| qualification.pageSize | int 25 | installation/tenant 1–100 | validated next request |
+| qualification.maxEvidence | int 500 | tenant 1–500, cannot strand existing case | new admission; existing cases retain safe read |
+| qualification.maxExportRecords | int 10000 | tenant 1–10000 and 10 MiB bound | next export; no silent truncation |
+| qualification.externalTimeoutSeconds | int 10 | installation/tenant 1–10 | next request; no blind retry |
+| qualification.noticeLeadDays | int 14 | tenant 1–90, policy can require stricter lead | next due work; reconcile previously due |
+| qualification.publicCatalogueCacheSeconds | int 60 | installation/tenant 0–60 | invalidate immediately when setting changes |
+| qualification.defaultLocale | BCP 47 en-GB | installation/tenant supported locale | next display; not source evidence |
+| qualification.defaultZone | IANA zone UTC | installation/tenant valid zone | only display default; no legal deadline override |
+
+## Host passes
+
+Host supplies scoped database allocation, compatible provider selections and chosen modes. The owner supplies migrations, stores, outbox, handlers, validators, source mappings, authorisation and transport. No direct Temporal, object, SMTP, cache, search or ontology provider; no memory fallback. No private database join or business adapter in host.
+
+```ts
+export type Database = {pool:import('pg').Pool;allocationRef:Ref;migrationIdentityRef:Ref;
+ diagnosticIdentityRef:Ref;schema:'qualification'} // pg-compatible; owner-specific scoped roles
+export type ProviderSelection<T> = {contractVersion:number;service:T;selectionRef:Ref}
+export type Modes = {http?:boolean;presentation?:false|Partial<Record<'catalogue'|'learner'|'administration',string>>}
+export interface QualificationProviders<E> {
+ iam:ProviderSelection<import('@nuxt-layers/iam-integration').ScopedIAM<E>>
+ clock:ProviderSelection<import('@nuxt-layers/clock/core').ClockInstance>
+ configuration:ProviderSelection<Pick<typeof import('@nuxt-layers/configuration'),
+  'resolveScopeEffective'|'resolveQualifiedScopeSnapshot'|'getConfigurationResources'>>
+ errorNormalisation:ProviderSelection<Pick<typeof import('@nuxt-layers/error-normalisation'),'normaliseError'>>
+ audit:ProviderSelection<Pick<ReturnType<typeof import('@nuxt-layers/audit').createAudit<E>>,'submit'|'reconcileReceipt'>>
+ logging:ProviderSelection<LoggingIntake>
+ messageQueue:ProviderSelection<import('@nuxt-layers/message-queue/server').MqService<E>>
+ scheduler:ProviderSelection<import('@nuxt-layers/scheduler').SchedulerService>
+ policy:ProviderSelection<import('@nuxt-layers/policy').PolicyService<E>>
+ legalCompliance:ProviderSelection<ReturnType<typeof import('@nuxt-layers/legal-compliance').createLegalCompliance<E>>>
+ privacy:ProviderSelection<import('@nuxt-layers/privacy').PrivacyService<E>>
+ verification:ProviderSelection<VerificationQualificationPort>
+ workflow?:ProviderSelection<import('@nuxt-layers/workflow').WorkflowService<E>>
+ party?:ProviderSelection<PartyReferencePort>
+ assessment?:ProviderSelection<Awaited<ReturnType<typeof import('@nuxt-layers/assessment').createAssessment>>>
+ training?:ProviderSelection<import('@nuxt-layers/training').TrainingCompletionV1.Service>
+ trainingCompetency?:ProviderSelection<TrainingCompetencyPort>
+ course?:ProviderSelection<CourseOutcomePort>
+ enrolment?:ProviderSelection<EnrolmentStatusPort>
+ integrations?:ProviderSelection<import('@nuxt-layers/integrations/contracts').IntegrationsService>
+ storage?:ProviderSelection<import('@nuxt-layers/storage').StorageService>
+ contentSecurity?:ProviderSelection<import('@nuxt-layers/content-security/core').ContentSecurityService>
+ notifications?:ProviderSelection<Awaited<ReturnType<typeof import('@nuxt-layers/notifications').composeNotifications<E>>>>
+ themeManager?:PresentationProviderSelection
+ ui?:PresentationProviderSelection
+ observability?:ProviderSelection<Awaited<ReturnType<typeof import('@nuxt-layers/observability/server').composeObservability>>>
+}
+export type CompositionOptions<E> = {database:Database;utcAssurance:UtcAssurancePort;providers:QualificationProviders<E>;modes?:Modes}
+export type Readiness = {state:'ready'|'degraded'|'unavailable'|'unknown';
+ modes:Readonly<Record<string,'ready'|'degraded'|'unavailable'|'unknown'>>;
+ observedAt?:Instant;reasons:readonly Failure['code'][]}
+export interface QualificationRuntime {
+ service:QualificationService
+ award:QualificationAwardV1.Service
+ getReadiness():Promise<Readiness>
+ runDueWork(c:Context,q:{scope:Scope;occurrenceId:Id;cursor?:string}):Promise<WorkResult>
+ acceptSourceChange(c:Context,envelope:SourceChange):Promise<Result<Work>>
+ readDisclosureProjection(c:Context,q:{ref:Ref;purpose:string;fields:readonly string[];authority:Ref}):Promise<ReadResult<Disclosure>>
+ applyRetentionInstruction(c:Context,q:Change<{ref:Ref;instruction:Ref}>):Promise<Result<Disposition>>
+ stop():Promise<void>
+ contributions:QualificationContributions
+}
+export function composeQualification<E>(options:CompositionOptions<E>):Promise<QualificationRuntime>
+```
+
+The provider table declares consumed owner interfaces. Owner-published compatible handles are used where available; reconciled conceptual target projections below define independent implementation and mock behaviour for not-yet-published owner facets. Unsupported or unqualified bindings refuse the affected mode; mandatory absence cannot be hidden.
+
+| Provider | Compatibility | Interface IDs | Published binding / reconciliation |
+|---|---|---|---|
+| IAMIntegration (iam-integration) | 1 | caller-resolution, access-decision-port | ScopedIAM.resolveScopedCaller/decideScoped; exact scoped resource, purpose, permission and assurance |
+| Clock (clock) | 1 | current-time, temporal-arithmetic, time-zone-interpretation | ClockInstance.now/read/add/compare and explicit temporal/zone methods; separately qualified UTC required |
+| Configuration (configuration) | 2 | effective-settings, setting-declaration | resolveScopeEffective, resolveQualifiedScopeSnapshot, setting declarations |
+| ErrorNormalisation (error-normalisation) | 1 | normalise-error | normaliseError |
+| Audit (audit) | 1 | evidence-intake | submit, reconcileReceipt; source assertion catalogue |
+| Logging (logging) | 1 | diagnostic-intake | LoggingIntake; published diagnostic producer and receipt facet |
+| MessageQueue (message-queue) | 1 | message-handoff | MqService.handoff, owner claim and custody receipt |
+| Scheduler (scheduler) | 1 | schedule-registration | SchedulerService.registerContribution, bounded source handlers |
+| Policy (policy) | 1 | policy-evaluation | PolicyService.evaluatePolicy, qualifyEvaluation |
+| LegalCompliance (legal-compliance) | 1 | qualified-constraint, hold-instruction | qualified constraint and hold query |
+| Privacy (privacy) | 1 | disclosure-constraint, retention-coordination | PrivacyService disclosure and retention coordination |
+| Verification (verification) | target 1; unpublished for Qualification | qualified-finding, issuer-trust | VerificationQualificationPort; reconciled mandate and claim target; provider publication pending |
+| Workflow (workflow) | 1 | procedure-requirement-evidence | WorkflowService.getOutcome, exact source/procedure binding |
+| Party (party) | target 1; unpublished for Qualification | party-reference | PartyReferencePort; reconciled protected source projection; provider publication pending |
+| AssessmentService (assessment) | 1 | assessment-results | final moderated result source projection; Credentials facet cannot replace full evidence |
+| Training (training) | unpublished for required facet | competency-finding, completion-decision | TrainingCompletionV1.Service (published 1) and TrainingCompetencyPort (reconciled target) |
+| Course (course) | unpublished for required facet | learning-outcomes | CourseOutcomePort; reconciled owner projection of getRevision |
+| Enrolment (enrolment) | unpublished for required facet | enrolment-status | EnrolmentStatusPort; reconciled owner projection of getEnrolment |
+| IntegrationsService (integrations) | 1 | provider-operation, callback-intake | IntegrationsService provider-operation/callback-intake/reconciliation |
+| Storage (storage) | 2 | staged-transfer, byte-integrity | StorageService staged-transfer and byte-integrity |
+| ContentSecurity (content-security) | 1 | eligibility | ContentSecurityService eligibility for exact evidence revision/use |
+| Notifications (notifications) | 1 | notice-intake | Notifications.submitNotice; qualified receipt |
+| ThemeManager (theme-manager) | unpublished for required facet | effective-theme | selected effective-theme runtime, target compatibility 1; owner publication pending |
+| UI (ui) | 1 | interaction-primitives | shared interaction primitives |
+| Observability (observability) | 1 | signal-intake | qualified recorder signal-intake |
+
+| Dependency or contribution | Public contract / resource | Required or optional / applicability | Inputs, outputs and behaviour when unavailable or failing |
+|---|---|---|---|
+| IAM Integration | caller-resolution, access-decision-port | required protected modes | scoped caller, permission, resource, assurance; refuse absent/denied |
+| Clock | current-time, temporal-arithmetic, time-zone-interpretation | required | trusted effective/observed instant and calendar; block time-dependent changes |
+| Configuration | effective-settings, setting-declaration | required | validated effective revision; no unsafe fallback |
+| Error Normalisation | normalise-error | required | safe public/diagnostic projection; generic failure fallback |
+| Audit | evidence-intake | required for accountable acts | scoped intent/result, receipt and reconciliation; hold mandatory capture |
+| Logging | diagnostic-intake | required diagnostic binding | safely report failure; native decisions not rolled back |
+| Message Queue | message-handoff | required committed-event delivery | outbox receipt; retain/reconcile on outage, refuse new writes at capacity |
+| Scheduler | schedule-registration | required scheduled checks | scoped occurrence; manual/source-triggered work while degraded, no missed effect |
+| Policy | policy-evaluation | required governed decisions | scope/facts and revision; refuse unknown binding |
+| Workflow | procedure-requirement-evidence | conditional mandated procedure | verified applicable completion; no procedure absent only on confirmed none |
+| Legal Compliance | qualified-constraint, hold-instruction | required scheme/award/retention constraints | qualified law/retention; fail closed when required |
+| Privacy | disclosure-constraint, retention-coordination | required protected sharing/disposition | qualified restrictions, no unauthorised disclosure/erasure |
+| Verification | qualified-finding, issuer-trust | required formal mandates/source proofs | source-versioned assertion with limitations; unknown not permission |
+| Party | party-reference | optional non-account issuer/subject references | use authorised IAM or qualified external reference when absent; no invented identity |
+| Assessment, Training, Course, Enrolment | assessment-results, competency-finding/completion-decision, learning-outcomes, enrolment-status respectively | optional selected pathway | source-qualified evidence; missing needed evidence → incomplete; no mandatory learning owner for direct/RPL |
+| Integrations | provider-operation, callback-intake | optional external connected mode | authenticated receipt/status; absent manual verified finding only |
+| Storage | staged-transfer, byte-integrity | conditional evidence attachment | reference authorised bytes only after content safety; refuse attachments if unavailable |
+| Content Security | eligibility | conditional evidence attachment | qualify permitted content for the intended use; unavailable/unsafe means refuse attachment |
+| Observability | signal-intake | optional operational signal contribution | scoped aggregate metrics and qualified health; diagnostic intake and readiness still operate when absent |
+| Notifications | notice-intake | conditional legally/contractually mandated notice or configured delivery | minimal notice and receipt; absent optional feature unavailable; required notice holds affected procedure |
+| Theme Manager, UI | effective-theme, interaction-primitives | required only presentation | semantic tokens/primitives; do not enable unstyled mode |
+| Credentials, Job, Recruitment, Employment, Workforce Scheduling, Quality | own source interfaces; consume qualification award-decision/award-eligibility/scheme-definition | outbound cooperative information only | no mandatory call or dependency; receipt/decision remains their own |
+| Search, Reporting, Help, Localisation | source-registration/report-source/help-resource-contribution/translation-handoff via host | optional contributions, not synchronous core requirements | source-owned projections, help and messages; no protected data leakage; native query and essential help still work; translation workflow optional |
+| Publisher, Federation | qualified catalogue publication / explicit scoped exchange | optional source-owned consumer | no direct dependency; explicit approved revisions, no automatic federation trust |
+
+Persistence mandatory: provider-neutral transactional relational storage with scoped migration/runtime/diagnostic identities, schema qualification, integrity and outbox; host supplies resources from catalogue. Reference development application-postgresql (PostgreSQL 18), DB-01 owner-level integration, DB-SEARCH-01 only selected infrastructure search extension use (not required for native bounded filters). No direct Temporal, object-store, SMTP, ontology, cache or search server dependency; their owners supply capabilities as applicable. UTC-01 belongs Infrastructure; separate qualified resource and ordinary Clock reading, WF-01/02 Workflow and Infrastructure, ST-01/02 Storage/Infrastructure when attachments used, APP-02/03/04 host/owners. Actual environment's catalogue and readiness gates apply; uncatalogued environment cannot be assumed ready. No credential provisioning or fallback to memory. Startup checks schema/migrations, provider compatibility, tenant access, policy/setting revisions, clock, mandatory evidence and configured feature readiness; selectively refuse affected operations. Recovery fences writers, checks snapshots/outbox, reconciles unknown work; shutdown stops admission, drains bounded in-flight work, checkpoints and releases resources. Expose safe health/readiness, data lag and affected mode; separate provider availability from business outcome. Keep compatible contract versions, additive optional fields, reject unsupported major versions; preserve historic policy/grade/credit semantics and source/event IDs on migrations. No actual distributed operational readiness claim.
+
+Clock compatibility 1 version 1.3 distinguishes ordinary reading from verified UTC assurance. Infrastructure UTC-01 supplies the protected observation separately; fail time-untrusted unless the host's qualified projection is current and applicable. No changed Clock signature or direct provisioning. Pool is host-owned and not closed by the capability. No dependency on Credentials or other outbound consumers; source owner projections are registered through host composition with no reverse runtime import.
+
+### Qualified source and infrastructure bindings
+
+These target structural contracts define owner-supplied projections, not new Qualification-owned adapters or presently released exports. The corresponding owner conceptual records are normative for their scope; each owner implements its own projection, and the host selects it declaratively. Existing provider facets remain unchanged.
+
+```ts
+export type SourceScope = Readonly<{installationId:Id;tenantId?:Id;ownerGroupId?:Id}>
+export type SourceRevision = string|number
+export type SourceRef = Readonly<{owner:string;type:string;id:Id;scope:SourceScope;revision?:SourceRevision}>
+export type SourceContext = Readonly<{scope:SourceScope;actor:SourceRef;purpose:string;correlationId:Id}>
+export type SourceRead<T> =
+ | {state:'complete';value:T;scope:SourceScope;observedAt:Instant;asOf:Instant;freshUntil:Instant;revision:SourceRevision}
+ | {state:'partial'|'stale';value?:T;scope:SourceScope;observedAt:Instant;asOf:Instant;limitations:readonly string[]}
+ | {state:'concealed'|'denied'|'unavailable'|'unknown';code:string;correlationId:Id}
+export type UtcAssuranceProjection = {status:'qualified'|'degraded'|'unknown';installationId:Id;
+ observedAt:Instant;validUntil:Instant;reference:string}
+export interface UtcAssurancePort {
+ read(installationId:Id):Promise<UtcAssuranceProjection>
+}
+export type CompetencyQuery = {finding:SourceRef;subject:SourceRef;standardRevision:SourceRef;
+ courseRevision?:SourceRef;outcome?:SourceRef;asOf?:Instant}
+export type CompetencyFinding = {finding:SourceRef;subject:SourceRef;standardRevision:SourceRef;
+ status:'not-evaluated'|'pending'|'achieved'|'not-demonstrated'|'inconclusive'|'reviewed'|'superseded';
+ evaluator:SourceRef;evidence:readonly SourceRef[];ruleRevision:SourceRef;courseRevision?:SourceRef;
+ outcome?:SourceRef;current:boolean;review:'none'|'pending'|'resolved'}
+export interface TrainingCompetencyPort {
+ getCompetencyFinding(c:SourceContext,q:CompetencyQuery):Promise<SourceRead<CompetencyFinding>>
+}
+export type CourseOutcomesQuery = {courseRevision:SourceRef;locale?:string;asOf?:Instant}
+export type CourseOutcomes = {courseRevision:SourceRef;publication:'draft'|'published'|'retired'|'withdrawn';
+ restricted:boolean;outcomes:readonly {id:Id;code:string;statement:string;required:boolean;
+ criterionIds:readonly Id[];taxonomyRefs:readonly SourceRef[]}[]}
+export interface CourseOutcomePort {
+ getLearningOutcomes(c:SourceContext,q:CourseOutcomesQuery):Promise<SourceRead<CourseOutcomes>>
+}
+export type EnrolmentStatusQuery = {enrolment:SourceRef;learner:SourceRef;offering:SourceRef;cohort:SourceRef;asOf?:Instant}
+export type EnrolmentStanding = {enrolment:SourceRef;learner:SourceRef;offering:SourceRef;cohort:SourceRef;
+ standing:'scheduled'|'active'|'suspended'|'deferred'|'transfer-pending'|'withdrawn'|'closed'|'cancelled';
+ effectiveAt:Instant;effectiveUntil?:Instant;current:boolean}
+export interface EnrolmentStatusPort {
+ getEnrolmentStatus(c:SourceContext,q:EnrolmentStatusQuery):Promise<SourceRead<EnrolmentStanding>>
+}
+export type PartyReferenceQuery = {party:SourceRef;asOf?:Instant}
+export type PartyReference = {party:SourceRef;kind:'person'|'organisation';standing:string;
+ current:boolean;qualifiedValues:readonly SourceRef[]}
+export interface PartyReferencePort {
+ getPartyReference(c:SourceContext,q:PartyReferenceQuery):Promise<SourceRead<PartyReference>>
+}
+export type MandateQuery = {issuer:SourceRef;schemeRevision:SourceRef;centre?:SourceRef;cohort?:SourceRef;
+ jurisdiction:string;act:string;mandate:SourceRef;delegationChain:readonly SourceRef[];asOf:Instant}
+export type MandateLink = {mandate:SourceRef;delegator:SourceRef;delegate:SourceRef;schemeRevision:SourceRef;
+ centre?:SourceRef;cohort?:SourceRef;jurisdiction:string;permittedActs:readonly string[];
+ effectiveAt:Instant;validUntil:Instant;finding:SourceRef}
+export type FindingDetermination = 'sufficient'|'insufficient'|'rejected'|'indeterminate'
+export type FindingBasis = {finding:SourceRef;determination:FindingDetermination;policyRevision:SourceRef;
+ evidence:readonly SourceRef[];checkedAt:Instant;effectiveAt:Instant;validUntil:Instant;limitations:readonly string[]}
+export type MandateFinding = FindingBasis & {binding:MandateQuery;authorities:readonly SourceRef[];chain:readonly MandateLink[]}
+export type QualificationClaimQuery = {evidence:SourceRef;claim:SourceRef;subject:SourceRef;issuer:SourceRef;
+ intendedUse:string;audience:SourceRef;assuranceProfile:SourceRef;asOf?:Instant}
+export type QualificationClaimFinding = FindingBasis & {binding:QualificationClaimQuery}
+export type SourceEvaluation<T> = SourceRead<T>|{state:'pending';finding:SourceRef;correlationId:Id}
+export interface VerificationQualificationPort {
+ evaluateAwardingMandate(c:SourceContext,q:MandateQuery,m:{idempotencyKey:Id}):Promise<SourceEvaluation<MandateFinding>>
+ getAwardingMandateFinding(c:SourceContext,q:MandateQuery & {finding:SourceRef}):Promise<SourceRead<MandateFinding>>
+ verifyQualificationClaim(c:SourceContext,q:QualificationClaimQuery,m:{idempotencyKey:Id}):Promise<SourceEvaluation<QualificationClaimFinding>>
+ getQualificationClaimFinding(c:SourceContext,q:QualificationClaimQuery & {finding:SourceRef}):Promise<SourceRead<QualificationClaimFinding>>
+}
+export type PresentationProviderSelection = {contractVersion:1;selectionRef:Ref}
+export type DiagnosticPolicyReference = {id:string;revision:string}
+export type DiagnosticInput = {version:1;eventId:string;code:string;definitionVersion?:number;
+ severity:'debug'|'info'|'warn'|'error'|'fatal';occurrenceTime:Instant;
+ occurrenceTimeEvidence?:{quality:'verified'|'degraded'|'unknown';provenance:'source'|'host'|'external';sourceRef?:string;qualificationRef?:string};
+ context:{operation:string;processId?:string;executionId?:string;actorKind?:string;actorRef?:string};
+ references?:readonly {ownerArtefact:string;resourceType:string;resourceId:string;relation:'subject'|'related'|'cause'}[];
+ correlationId?:string;causationId?:string;traceId?:string;spanId?:string;category:string;classification:string;purpose:string;
+ retention:DiagnosticPolicyReference & {expiresAt:Instant};
+ disclosure:DiagnosticPolicyReference & {destinationIds:readonly string[]};preservation:DiagnosticPolicyReference;
+ attributes?:Readonly<Record<string,number|boolean|string>>}
+export type DiagnosticReceipt = {status:'pending'|'filtered'|'accepted'|'rejected'|'throttled'|'unavailable'|'uncertain';
+ durability:'unconfirmed'|'committed';eventId:string;recordId?:string;code?:string;observedAt?:Instant;
+ acceptedAt?:Instant;handoff:string;retry?:'no'|'conditional'}
+export interface LoggingIntake {
+ submit(input:DiagnosticInput):DiagnosticReceipt
+ submitDurable(input:DiagnosticInput):Promise<DiagnosticReceipt>
+ getReceipt(eventId:string):Promise<DiagnosticReceipt>
+}
+```
+
+SourceContext is an authenticated, server-side bound projection of the selected IAM caller; it is not an assertion submitted by a client. Owner access decisions independently check purpose, subject, scope, fields and exact resource; installation/tenant boundaries and sharing grants apply. SourceScope expresses actual source ownership, not a new IAM scope model. Preserve opaque source revisions and actual scope in Qualification-owned source evidence. No fabricated group or conversion to numeric revision; the existing AwardV1 facet remains unchanged and only returns representable authorised references. SourceRead complete is reliance-eligible only while fresh, current, exact and otherwise qualified; historical complete never substitutes for current. Other states block the affected positive inference; conceal non-disclosable identity and retry only safe transient operations. Source changes deduplicate on owner identity/revision, invalidate reliance and requery without creating duplicate decisions. Pending verification repeats the same idempotency key or reads its finding, never creates a second evaluation. Qualification remains the decision owner.
+
+- **Training:** use the existing completion-decision facet for current final accepted completion and the competency port for independently qualified achieved findings with no unresolved review; neither proves the other. An incomplete source prevents a required criterion being met.
+- **Course:** use exact revision of the published unrestricted curriculum and its outcome IDs/criteria; retired, withdrawn, historical or restricted definitions cannot silently qualify a current pathway. No achievement inference.
+- **Enrolment:** standing.read or authorised standing.read.self plus sharing grant. Match learner, offering, cohort and revision; unknown is not a standing and standing is not completion.
+- **Party:** getPartyReference projects the native party reference, not private profile details; use native representation evidence separately if required, never infer authority or access.
+- **Verification:** each authority, chain link and required ratification is independently qualified; exact scheme revision, acts, jurisdiction, centre/cohort, effective dates and proof must cover the requested decision. Reject stale/revoked/disputed/partial or mismatched scope; no award or IAM authorisation by Verification. Claim findings bind exact evidence, issuer, subject, purpose and assurance; must be sufficient and current.
+- **Assessment:** native getResult/getResultHistory; match candidate/attempt/instrument/version and required outcome mapping, require final, released, current and admissible determination without unresolved restriction/dispute. Qualification does not calculate marks or repeat Assessment.
+- **Storage and Content Security:** use owner staged transfer, claim/head/status and immutable reference, digest and byte count. Independently request/read exact content eligibility for the intended use; only positive current permitted content is relied upon. Unknown, unsafe or unqualified blocks attachment; no direct object-store access or raw evidence in events.
+- **Notifications and Observability:** use selected submitNotice/status and qualified receipt; receipt is not delivery unless qualified. Hold a mandated notice procedure until satisfied. Optional recorder uses declared aggregate measures and no subject IDs; disabled/dropped signals never change business outcome.
+- **Logging:** use declared code/version, category, classification, purpose and retention/disclosure/preservation references. Map warning to warn and critical to fatal; no sensitive raw evidence or subject details. Keep stable eventId for reconciliation; diagnostic receipt is not Audit evidence. Loss uses bounded readiness diagnostics, not a second audit store.
+- **Presentation:** mount selected Theme Manager and UI Nuxt contributions. Read reactive effectiveTheme through useThemeRuntime(); null denotes the known bundled default, not a missing provider. Use registered UI interaction primitives and semantic tokens; no synthetic theme service, custom replacement or unstyled mode. Headless operation remains available.
+- **UTC:** host selects the read-only Infrastructure utc-assurance resource (kind utc-synchronisation). Its read-only port returns the qualified projection only after host-side schema, identical installation, applied policy, authenticated witness, offset/uncertainty, freshness and expiry checks against effective approved bounds. Missing/malformed evidence is unknown; expired or insufficient evidence degraded. Read Clock now/read separately, and recheck both before committing a consequential effect; no positive effect on unknown/degraded time. No NTP, synchroniser or time-setting privileges in Qualification.
+
+
+## Client and server functions
+
+All inputs runtime-validated. The following existing root namespace and its signature remain unchanged; the additional service is additive.
+
+### Award-decision facet (compatibility 1)
 
 ```ts
 export namespace QualificationAwardV1 {
@@ -34,6 +307,528 @@ export type ReadResult<T> =
 }
 ```
 
-The trusted server context is bound from IAM, never accepted from browser or caller-supplied assertions. The suite resolves actual resource owner and scope; require `qualification.award.view` (`qualification.award:view` registered action) and purpose/field permission. Scope and subject/issuer must match the actual record; cross-owner sharing requires explicit qualified grant; missing and concealed return indistinguishable absence, no leak through timing or fields. Reference revision is requested immutable historical revision if supplied; omission resolves current. Historical read is labelled with asOf and cannot establish current award. GET /api/qualification/v1/awards/:id, permitted asOf/revision, no personal subject or issuer selectors in URL; native service validates selectors against trusted target. Never expose grade or recognition where withheld; mandatory unavailable source evidence prevents complete current result. A final refusal is not a rejected request; only a current final active award or a positively confirmed corrective/reinstated award may be used for issuance. Suspended/withdrawn/disputed/superseded/unknown make affected reliance unavailable; no inference from scheme publication, case progress, transport receipt or external assertion. Source freshness comes from authoritative source and mandatory evidence; no extrapolation or reuse after validity/withdrawal. Recheck before consequential use. Consumer preserves original decision reference and revision; it must not alter award state. Follow Qualification error suffixes in §3.3: not-found/concealed, forbidden, stale-revision, dependency-unavailable, time-untrusted, throttled, unexpected, with safe correlation. No provider private storage.
+The trusted server context is bound from IAM, never accepted from browser or caller-supplied assertions. The suite resolves actual resource owner and scope; require `qualification.award.view` (`qualification.award:view` registered action) and purpose/field permission. Scope and subject/issuer must match the actual record; cross-owner sharing requires explicit qualified grant; missing and concealed return indistinguishable absence, no leak through timing or fields. Reference revision is requested immutable historical revision if supplied; omission resolves current. Historical read is labelled with asOf and cannot establish current award. GET /api/qualification/v1/awards/:id, permitted asOf/revision, no personal subject or issuer selectors in URL; native service validates selectors against trusted target. Never expose grade or recognition where withheld; mandatory unavailable source evidence prevents complete current result. A final refusal is not a rejected request; only a current final active award or a positively confirmed corrective/reinstated award may be used for issuance. Suspended/withdrawn/disputed/superseded/unknown make affected reliance unavailable; no inference from scheme publication, case progress, transport receipt or external assertion. Source freshness comes from authoritative source and mandatory evidence; no extrapolation or reuse after validity/withdrawal. Recheck before consequential use. Consumer preserves original decision reference and revision; it must not alter award state. Follow the error catalogue below: not-found/concealed, forbidden, stale-revision, dependency-unavailable, time-untrusted, throttled, unexpected, with safe correlation. No provider private storage.
 
-Committed awardDecisionRecorded, awardCorrected, awardStatusChanged, appealResolved and impactReviewRequired version 1 events include scoped opaque aggregate reference, revision, sequence, scope, effective/recorded time, event ID and safe status; no raw evidence. Authenticated subscriber deduplicates; requery getAward, gaps/reordering never restore stale validity. No reverse static Credentials import. Isolated doubles must cover current final, historical, denied/absent, stale, corrected/withdrawn and unavailable evidence. Full interface and production conformance remain separately owned implementation obligations.
+Committed awardDecisionRecorded, awardCorrected, awardStatusChanged, appealResolved and impactReviewRequired version 1 events include scoped opaque aggregate reference, revision, sequence, scope, effective/recorded time, event ID and safe status; no raw evidence. Authenticated subscriber deduplicates; requery getAward, gaps/reordering never restore stale validity. No reverse static Credentials import. Isolated doubles must cover current final, historical, denied/absent, stale, corrected/withdrawn and unavailable evidence. The full contract and production conformance obligations apply to this facet.
+
+
+### Public types and signatures
+
+
+```ts
+export type Id = string
+export type Instant = string // canonical UTC RFC 3339 milliseconds
+export type Decimal = string // exact non-negative decimal, at most six fractional digits
+export type Revision = number // positive safe integer
+export type Scope = {installationId:Id; tenantId:Id; ownerGroupId:Id}
+export type Ref = QualificationAwardV1.Ref
+export type Context = QualificationAwardV1.Context
+export type Call = {deadline?:Instant; signal?:AbortSignal}
+export type Command = {idempotencyKey:Id; expectedRevision?:Revision;
+  reason?:string; procedureRef?:Ref}
+export type Change<T> = Command & T
+export type Read = {ref:Ref; asOf?:Instant}
+export type PageQuery = {cursor?:string; limit?:number; search?:string;
+  status?:string; scheme?:Ref; issuer?:Ref; subject?:Ref; cohort?:Ref;
+  effectiveFrom?:Instant; effectiveTo?:Instant; recordedFrom?:Instant; recordedTo?:Instant;
+  jurisdiction?:string; framework?:Ref; level?:string;
+  sort?:'effectiveAt'|'updatedAt'|'code'|'title'|'id'|'state'|'dueAt';
+  direction?:'asc'|'desc'; asOf?:Instant}
+export type Page<T> = {items:readonly T[]; nextCursor?:string; snapshot:Id; count?:number;
+  coverage:'complete'|'partial'; limitations:readonly string[]}
+export type ReadResult<T> = QualificationAwardV1.ReadResult<T> | 
+  {state:'partial'|'stale';value?:Partial<T>;scope:Scope;observedAt:Instant;asOf:Instant;limitations:readonly string[]}
+export type ErrorSuffix =
+ | 'invalid-input'|'invalid-rule'|'invalid-source'|'invalid-interval'|'unsupported-format'|'limit-exceeded'
+ | 'unauthenticated'|'forbidden'|'assurance-required'|'purpose-denied'|'procedure-required'|'not-found'
+ | 'stale-revision'|'duplicate-request'|'invalid-transition'|'duplicate-award'|'evidence-conflict'
+ | 'policy-changed'|'hold-active'|'mandate-unproven'|'evidence-incomplete'|'comparison-unknown'
+ | 'external-uncertain'|'audit-uncertain'|'dependency-unavailable'|'time-untrusted'|'settings-invalid'
+ | 'incompatible-version'|'recovery-required'|'throttled'|'unexpected'
+export type Failure = {code:`qualification.${ErrorSuffix}`;messageKey:`qualification.error.${ErrorSuffix}`;
+  correlationId:Id; parameters?:Readonly<Record<string,string>>; retryAfterSeconds?:number}
+export type Receipt = {operation:Ref; recordedAt:Instant; correlationId:Id}
+export type Result<T> =
+ | {state:'committed';value:T;revision:Revision;receipt:Receipt}
+ | {state:'accepted';work:Ref;receipt:Receipt}
+ | {state:'rejected';error:Failure}
+ | {state:'unknown';receipt:Receipt;reconcile:Ref;error:Failure}
+export type RecordMeta = {ref:Ref; revision:Revision; createdAt:Instant; updatedAt:Instant;
+  createdBy:Ref;updatedBy:Ref;disposition:'active'|'restricted'|'archived'|'held'|'disposed'}
+export type VersionMeta = {revision:Revision;recordedAt:Instant;actor:Ref;effectiveFrom:Instant;
+  effectiveTo?:Instant;reason:string;predecessor?:Ref}
+export type SchemeState = 'draft'|'published'|'suspended'|'superseded'|'retired'
+export type Act = 'accept'|'review'|'recommend'|'award'|'refuse'|'refer'|'submit'|'ratify'|
+  'correct'|'suspend'|'withdraw'|'reinstate'
+export type EvidenceKind = 'assessment'|'course-outcome'|'training-competency'|'training-completion'|
+  'enrolment'|'external-qualification'|'prior-learning'|'attachment'
+export type DeadlineRule = {duration:string;zone:string;calendar:string;
+  disambiguation:'earlier'|'later'|'reject'}
+export type Mapping = {ref:Ref;fromUnit:string;toUnit:string;factor:Decimal;rounding:'down'|'up'|'nearest';
+  precision:number}
+export type TeachOut = {schemeRevision:Ref;allowedCases:readonly Ref[];cohort?:Ref;
+  admissionEnd:Instant;evidenceEnd:Instant;awardEnd:Instant;authorityRef:Ref;noticeRef?:Ref}
+export type Rules = {regulated:boolean;acceptFrom:Instant;acceptTo:Instant;awardFrom:Instant;
+  awardTo:Instant;permittedEvidence:readonly EvidenceKind[];reuse:boolean;repeat:boolean;
+  gradeScale?:readonly string[];creditMappings:readonly Mapping[];policyRef:Ref;
+  retentionProfile:Ref;appealWindow:DeadlineRule;teachOut?:TeachOut}
+export type Criterion = {id:Id;label:string;outcomeRef?:Ref;evidenceKinds:readonly EvidenceKind[];
+  gradeMin?:string;creditMin?:{amount:Decimal;unit:string};pool?:Id;ageLimit?:DeadlineRule;
+  allowedSource?:Ref;prerequisiteRefs?:readonly Id[];substitution?:Ref}
+export type Group = {id:Id;minimum:number;criteria:readonly Criterion[]}
+export type Pathway = {id:Id;label:string;groups:readonly Group[]}
+export type SchemeDefinition = {title:string;description?:string;frameworkRef?:Ref;jurisdiction:string;
+  level?:string;creditUnit?:string;totalCredit?:Decimal;
+  outcomes:readonly {id:Id;title:string;sourceRef?:Ref}[];
+  pathways:readonly Pathway[];permittedActs:readonly Act[];rules:Rules}
+export type SchemeDraft = {code:string;visibility:'private'|'public';definition:SchemeDefinition}
+export type Scheme = RecordMeta & {code:string;visibility:'private'|'public';definition:SchemeDefinition;
+  state:SchemeState;version:VersionMeta}
+export type AuthorityStatus = 'pending'|'valid'|'limited'|'disputed'|'expired'|'revoked'|'unknown'
+export type AuthorityInput = {issuerRef:Ref;centreRef?:Ref;sourceRef:Ref;parentRefs:readonly Ref[];
+  schemeScope:readonly Ref[];acts:readonly Act[];jurisdiction:string;cohort?:Ref;verificationRef:Ref;
+  validFrom:Instant;validTo:Instant;restrictions:readonly {code:string;ref:Ref}[]}
+export type Authority = RecordMeta & AuthorityInput & {observedAt:Instant;freshUntil:Instant;
+  status:AuthorityStatus;reviewer:Ref}
+export type CaseState = 'open'|'under-review'|'awaiting-decision'|'awaiting-external'|'closed'|'withdrawn'
+export type CaseInput = {subjectRef:Ref;issuerRef:Ref;schemeRevision:Ref;pathwayPreference?:Id;
+  mode:'local'|'delegate'|'external';admissionRef?:Ref;attempt:number}
+export type Case = RecordMeta & CaseInput & {state:CaseState;assignedReviewer?:Ref;evaluationRef?:Ref;decisionRef?:Ref}
+export type EvidenceStatus = 'admissible'|'rejected'|'pending'|'disputed'|'retracted'|'excluded'
+export type EvidenceInput = {sourceRef:Ref;kind:EvidenceKind;subjectRef:Ref;findingRef?:Ref}
+export type Allocation = {criterionId:Id;pool:Id;amount?:Decimal;unit?:string;grade?:string;mappingRef?:Ref}
+export type Evidence = RecordMeta & EvidenceInput & {caseId:Id;observedAt:Instant;freshUntil?:Instant;
+  status:EvidenceStatus;achievementKey:Id;allocations:readonly Allocation[];reason?:string;reviewer?:Ref}
+export type CriterionResult = {criterionId:Id;label:string;state:'met'|'not-met'|'pending'|'disputed'|'unknown';
+  evidenceRefs:readonly Ref[];accepted?:Decimal;unit?:string;threshold?:Decimal;reason?:string;
+  outstandingKind?:EvidenceKind}
+export type GroupResult = {groupId:Id;minimum:number;metCount?:number;coverage:'complete'|'partial'|'unknown';
+  criteria:readonly CriterionResult[]}
+export type CreditTotal = {pool:Id;unit:string;credited:Decimal;threshold?:Decimal}
+export type PathwayResult = {pathwayId:Id;label:string;result:EvaluationState;groups:readonly GroupResult[];
+  totals:readonly CreditTotal[]}
+export type EvaluationState = 'eligible'|'disputed'|'incomplete'|'ineligible'
+export type Evaluation = {ref:Ref;caseId:Id;schemeRevision:Ref;evidenceRevisions:readonly Ref[];
+  evaluatedAt:Instant;asOf:Instant;policyRef:Ref;result:EvaluationState;pathwayResults:readonly PathwayResult[];
+  gaps:readonly CriterionResult[];totals:readonly CreditTotal[];rejected:readonly Ref[];unused:readonly Ref[]}
+export type Recommendation = {ref:Ref;caseId:Id;evaluationRef:Ref;actor:Ref;
+  proposedOutcome:'award'|'refuse'|'refer';reason:string;procedureRef?:Ref}
+export type DecisionInput = {evaluation:Ref;recommendation?:Ref;mandate:Ref;
+  outcome:'award'|'refuse'|'refer';reason:string;effectiveAt:Instant;pathway?:Id;grade?:string;classification?:string}
+export type Decision = {ref:Ref;caseId:Id;evaluationRef:Ref;recommendationRef?:Ref;issuerRef:Ref;
+  mandateRef:Ref;policyRef:Ref;procedureRef?:Ref;outcome:QualificationAwardV1.Award['outcome'];
+  reason:string;awardId?:Id;schemeRevision:Ref;pathway?:Id;grade?:string;classification?:string;
+  effectiveAt:Instant;recordedAt:Instant;predecessor?:Ref;externalDecisionRef?:Ref}
+export type Award = QualificationAwardV1.Award
+export type ExternalState = 'queued'|'sent'|'acknowledged'|'pending'|'unknown'|'confirmed'|'refused'|'cancelled'
+export type External = RecordMeta & {caseId?:Id;providerRef:Ref;operationRef:Ref;packageDigest:string;
+  sourceDecisionRef?:Ref;state:ExternalState;lastObservedAt?:Instant;nextAttemptAt?:Instant;attempts:number;
+  deadline:Instant;cancellationRequested:boolean;receiptRef?:Ref;disputed:boolean}
+export type ExternalFinding = {finding:Ref;sourceDecision:Ref;subject:Ref;issuer:Ref;schemeRevision:Ref;
+  submission?:Ref;effectiveAt:Instant}
+export type AppealInput = {challenged:Ref;grounds:string;evidenceRefs:readonly Ref[];
+  requestedRemedy:string;deadlineExceptionRef?:Ref}
+export type AppealResolution = {outcome:'upheld'|'partly-upheld'|'dismissed'|'withdrawn'|'referred';
+  reason:string;effectiveAt:Instant;authority:Ref;correctiveDecision?:AwardChange}
+export type Appeal = RecordMeta & AppealInput & {subjectRef:Ref;openedAt:Instant;dueAt:Instant;
+  reviewer?:Ref;status:'submitted'|'under-review'|'resolved'|'withdrawn';
+  resolution?:AppealResolution;resultingDecisionRef?:Ref;sourceReferral?:Ref}
+export type AwardChange = {action:'correct'|'replace'|'suspend'|'withdraw'|'reinstate';
+  effectiveAt:Instant;mandate:Ref;reason:string;grade?:string;title?:string;replacementScheme?:Ref}
+export type ImpactReview = RecordMeta & {award:Ref;challengedRevision:Revision;subjectRef:Ref;
+  grounds:string;evidenceRefs:readonly Ref[];openedAt:Instant;dueAt:Instant;reviewer?:Ref;
+  status:Appeal['status'];resolution?:{outcome:'no-change'|'review-required'|'refer'|'correction-required';reason:string};
+  resultingDecisionRef?:Ref;sourceReferral?:Ref}
+export type Comparison = {result:'matched'|'partial'|'not-comparable'|'unknown';left:Ref;right:Ref;
+  asOf:Instant;mappingRefs:readonly Ref[];matched:readonly {left:Ref;right:Ref;mapping:Ref}[];
+  unmatched:readonly Ref[];limitations:readonly string[]}
+export type Catalogue = {ref:Ref;revision:Revision;state?:SchemeState;title?:string;description?:string;
+  jurisdiction?:string;framework?:Ref;level?:string;credit?:{amount:Decimal;unit:string};
+  outcomes?:SchemeDefinition['outcomes'];pathways?:readonly Pathway[];acceptFrom?:Instant;acceptTo?:Instant;
+  awardFrom?:Instant;awardTo?:Instant;teachOut?:TeachOut;issuer?:Ref;recognition?:Ref;
+  recognitionState:'confirmed'|'unknown'; definition?:SchemeDefinition; version?:VersionMeta}
+export type CaseProgress = {caseRef:Ref;schemeRevision:Ref;revision:Revision;title?:string;issuer?:Ref;
+  state:CaseState;pathwayPreference?:Id;pathways?:readonly PathwayResult[];evaluation?:Ref;
+  result?:EvaluationState;evaluatedAt?:Instant;asOf?:Instant;
+  freshness:'current'|'stale'|'not-evaluated'|'unknown';totals?:readonly CreditTotal[];
+  decision?:Ref;award?:Ref;appeals?:readonly Ref[];deadlines?:readonly {kind:string;at?:Instant}[];
+  limitations:readonly string[]}
+export type CaseDetail = CaseProgress & {case?:Case; evidence?:readonly Evidence[]; 
+  evaluationDetail?:Evaluation; recommendation?:Recommendation; decisionDetail?:Decision}
+export type Projection = 'schemes'|'authorities'|'cases'|'awards'|'appeals'|'external'|'work'
+export type Measure = 'case-status'|'active-awards'|'refusals'|'pathway-credit'|'appeals'|'appeal-resolution-time'|
+  'mandate-expiry'|'reconciliation-backlog'
+export type ReportQuery = {projection:Projection;measures:readonly Measure[];filters:PageQuery;
+  groupBy:readonly ('scheme-revision'|'issuer'|'jurisdiction'|'pathway'|'period'|'decision'|'status')[];
+  asOf?:Instant}
+export type Report = {snapshot:Id;observedAt:Instant;asOf:Instant;scope:Scope;
+  coverage:'complete'|'partial';rows:readonly {measure:Measure;group:Readonly<Record<string,string>>;
+  value:Decimal|null;unit:string;denominator:number|null;excluded:number;unknown:number}[];
+  limitations:readonly string[]}
+export type ExportRequest = {projection:Projection;fields:readonly string[];filters:PageQuery;
+  reason:string;format:'json'|'csv';snapshot:Id}
+export type Export = {format:'json'|'csv';mediaType:'application/json'|'text/csv';content:string;
+  count:number;snapshot:Id;observedAt:Instant;scope:Scope;coverage:'complete'|'partial';limitations:readonly string[]}
+export type ImportItem = {key:Id;kind:'scheme-draft';value:SchemeDraft} |
+  {key:Id;kind:'external-finding';value:ExternalFinding}
+export type ImportRequest = {schemaVersion:1;mode:'preview'|'commit';items:readonly ImportItem[]}
+export type ImportResult = {items:readonly {key:Id;validation:readonly Failure[];
+  result?:Result<Catalogue|External>}[]}
+export type Work = {ref:Ref;kind:string;status:'pending'|'running'|'retry'|'blocked'|'completed'|'unknown';
+  lastObservedAt:Instant;nextAttemptAt?:Instant;attempts:number;code?:Failure['code'];lagSeconds?:number}
+export type History = {ref:Ref;version:VersionMeta;status:string;decision?:Ref;limitations:readonly string[]}
+export type OperationReceipt = Receipt & {kind:string;state:Result<never>['state'];resultRef?:Ref;error?:Failure}
+export type Target = {ref:Ref}
+export type CatalogueContext = Context | {public:true;installationId:Id;correlationId:Id}
+export interface QualificationService {
+ listSchemes(c:CatalogueContext,q:PageQuery,call?:Call):Promise<ReadResult<Page<Catalogue>>>
+ getScheme(c:CatalogueContext,q:Read,call?:Call):Promise<ReadResult<Catalogue>>
+ createScheme(c:Context,q:Change<SchemeDraft>):Promise<Result<Scheme>>
+ reviseScheme(c:Context,q:Change<Target & ({action:'revise';definition:SchemeDefinition}|{action:'discard'})>):Promise<Result<Scheme>>
+ publishScheme(c:Context,q:Change<Target & {authority:Ref;policyRef:Ref}>):Promise<Result<Scheme>>
+ changeSchemeStatus(c:Context,q:Change<Target & {action:'suspend'|'retire'|'teach-out'|'restore';effectiveAt:Instant;
+   authority:Ref;teachOut?:TeachOut}>):Promise<Result<Scheme>>
+ listAuthorities(c:Context,q:PageQuery):Promise<ReadResult<Page<Authority>>>
+ getAuthority(c:Context,q:Read):Promise<ReadResult<Authority>>
+ recordAuthority(c:Context,q:Change<AuthorityInput>):Promise<Result<Authority>>
+ recheckAuthority(c:Context,q:Change<Target>):Promise<Result<Authority>>
+ openCase(c:Context,q:Change<CaseInput>):Promise<Result<Case>>
+ getCase(c:Context,q:Read):Promise<ReadResult<CaseDetail>>
+ listCases(c:Context,q:PageQuery):Promise<ReadResult<Page<CaseProgress>>>
+ migrateCase(c:Context,q:Change<Target & {targetRevision:Ref;mapping:Ref;review:Ref;consent?:Ref}>):Promise<Result<Case>>
+ withdrawCase(c:Context,q:Change<Target & {reason:string}>):Promise<Result<Case>>
+ addEvidence(c:Context,q:Change<{caseRef:Ref;evidence:EvidenceInput}>):Promise<Result<Evidence>>
+ assessEvidence(c:Context,q:Change<{caseRef:Ref;evidenceRef:Ref;evidenceRevision:Revision;finding:Ref;
+   status:EvidenceStatus;allocations:readonly Allocation[];reason:string}>):Promise<Result<Evidence>>
+ removeEvidence(c:Context,q:Change<{caseRef:Ref;evidenceRef:Ref;reason:string}>):Promise<Result<Evidence>>
+ evaluateEligibility(c:Context,q:Change<Target & {asOf:Instant;sourceRevisions:readonly Ref[]}>):Promise<Result<Evaluation>>
+ compareQualifications(c:Context,q:{left:Ref;right:Ref;asOf?:Instant;comparisonContext:string}):Promise<ReadResult<Comparison>>
+ recommendAward(c:Context,q:Change<Target & {evaluation:Ref;outcome:Recommendation['proposedOutcome'];reason:string}>):Promise<Result<Recommendation>>
+ decideAward(c:Context,q:Change<Target & DecisionInput>):Promise<Result<{decision:Decision;award?:Award}>>
+ getAward(c:Context,q:QualificationAwardV1.AwardQuery):Promise<QualificationAwardV1.ReadResult<Award>>
+ listAwards(c:Context,q:PageQuery):Promise<ReadResult<Page<Award>>>
+ getHistory(c:Context,q:Read & {kind:'scheme'|'authority'|'case'|'award'|'appeal';cursor?:string}):Promise<ReadResult<Page<History>>>
+ submitExternal(c:Context,q:Change<Target & {provider:Ref;operation:Ref;evidence:readonly Ref[]}>):Promise<Result<External>>
+ listExternal(c:Context,q:PageQuery):Promise<ReadResult<Page<External>>>
+ getExternal(c:Context,q:Read):Promise<ReadResult<External>>
+ reconcileExternal(c:Context,q:Change<Target & {receipt?:Ref;intent:'cancel'|'recheck'}>):Promise<Result<External>>
+ receiveExternalFinding(c:Context,q:Change<ExternalFinding>):Promise<Result<External>>
+ openAppeal(c:Context,q:Change<AppealInput>):Promise<Result<Appeal>>
+ listAppeals(c:Context,q:PageQuery):Promise<ReadResult<Page<Appeal>>>
+ getAppeal(c:Context,q:Read):Promise<ReadResult<Appeal>>
+ resolveAppeal(c:Context,q:Change<Target & AppealResolution>):Promise<Result<Appeal>>
+ reviewImpact(c:Context,q:Change<Target & {source:Ref;reason:string;outcome:NonNullable<ImpactReview['resolution']>}>):Promise<Result<ImpactReview>>
+ changeAwardStatus(c:Context,q:Change<Target & AwardChange>):Promise<Result<{decision:Decision;award?:Award}>>
+ queryReport(c:Context,q:ReportQuery):Promise<ReadResult<Report>>
+ exportRecords(c:Context,q:Change<ExportRequest>):Promise<Result<Export>>
+ importRecords(c:Context,q:Change<ImportRequest>):Promise<ReadResult<ImportResult>>
+ getOperation(c:Context,q:Read):Promise<ReadResult<OperationReceipt>>
+ listWork(c:Context,q:PageQuery):Promise<ReadResult<Page<Work>>>
+ retryWork(c:Context,q:Change<Target & {reason:string}>):Promise<Result<Work>>
+}
+```
+
+Input fields are required unless marked optional; read projections omit fields that are withheld, never substitute invented values. The typed service takes trusted server context: the composition verifies it on invocation and again before consequential effect, not on assertion alone. For protected results containing confidential fields, the returned type describes the maximum allowed fields; withheld fields are omitted via the corresponding disclosure projection (not a fabricated empty value). A partial or stale result cannot establish consequential eligibility, even when it contains information. For operations using a target reference, the current expectedRevision is mandatory except creation, preview and unchanged query; the reference's revision if supplied must agree. Command identity is scoped to actual actor, installation, tenant and operation. All qualified external inputs are source references, never asserted trust.
+
+HTTP uses JSON corresponding to operation inputs except the trusted context and call controls, which are server-resolved. Path IDs and server-resolved owner/scope form the resource reference; conflicting body IDs are invalid. In GET detail queries revision/asOf are optional; other query fields are the applicable PageQuery members. No confidential subject filter is accepted in a URL; use the permitted POST query or scoped current context. Request cancellation is not proof of non-commit. The typed API returns business results, not exceptions for expected rejection; a transport exception leaves effect uncertain until the operation receipt is reconciled. For import preview read result contains item validations without writes; commit returns qualified item receipts and never treats unresolved items as accepted. For award compatibility, the exact facet below is the canonical root export; the HTTP server resolves the subject and issuer securely and does not require personal URL selectors.
+
+
+### 2.1 Schemes and authority (QUAL-01–06, 09, 12–15)
+
+**Scheme definition** (createScheme, reviseScheme, publishScheme, getScheme, listSchemes, changeSchemeStatus): a governor creates a draft with one or more alternative pathways. Validate unique codes and outcomes, complete rule references, credit units, thresholds and intervals, no cycles in prerequisite graphs, comparison and awarding rules, applicable jurisdiction and issuer scope. Revisions increase monotonically; published content is immutable. Publication requires review if prescribed, confirmed legal/policy constraints and publication authority. It alone does not establish regulatory recognition or granting power. Only explicitly public, published catalogue fields are anonymously discoverable. Amendments clone the last revision into a new draft; overlapping effective intervals for the same applicability are refused. A draft may be discarded; a published revision may be suspended, superseded or retired, never erased while relied upon. A suspended revision cannot accept new cases or awards unless an independently qualified existing-case exception authorises the precise act. Retirement closes admissions and allows only expressly approved teach-out. Teach-out rules specify eligible existing case/cohort, end of admission, evidence and award deadlines, affected scope, conditions and notice; all changes are effective-dated and auditable. Old cases stay pinned unless an authorised migration is permitted, independently reviewed and records the before/after rules, evidence and consent where applicable (migrateCase).
+
+**Mandate** (recordAuthority, getAuthority, listAuthorities, recheckAuthority): record evidence of recognition and issuing/delegated power by actual legal body, scheme, jurisdiction, centre, cohort, specific permitted acts and effective period. Verify through competent official source or independently authenticated evidence via Verification. A local unregulated award still requires legitimate issuer authority and an explicit qualified finding that no regulatory recognition is required; never present it as regulated. Delegated acts cannot exceed any link's authority, interval or restrictions; independently verify complete chain, ratification requirements and permitted scope. An authenticated platform administrator cannot appoint a legal issuer merely by granting a role. Assertions progress pending → valid/limited/disputed/expired/revoked/unknown, with new versions for every change. Missing, stale, inconsistent or unavailable proof is unknown, not automatic revocation. Record freshness and observed time separately from legal effective time. New acts require positive current proof and applicable scope at decision time; preserve a historical finding with the authority evidence applicable then. A scheduled or manual recheck raises a review work item when the proof expires or changes; never automatically withdraw previously made awards.
+
+### 2.2 Case, evidence and credit (QUAL-02, 06, 07, 15)
+
+**Case opening** (openCase, listCases, getCase, withdrawCase, migrateCase): permitted learner, representative or registrar selects subject, issuer, pinned published revision and proposed pathway. Verify current authority to accept applications, eligibility prerequisites for admission, permitted ownership and dates; one active case per subject/issuer/scheme/attempt unless scheme explicitly permits repeat awards. Preserve original admission facts and context. Case state is open, under-review, awaiting-decision, awaiting-external, closed or withdrawn. Evidence updates return a non-final local case to under-review and invalidate its previous eligibility and recommendation. Withdrawal before finality cancels local progression; if externally submitted, request cancellation only where provider supports it and mark uncertain until verified. Post-final challenge uses appeal or correction. Case migration cannot silently change thresholds, erase credit or change a decision.
+
+**Evidence and equivalence** (addEvidence, assessEvidence, removeEvidence, evaluateEligibility, compareQualifications): accept source-owned final moderated Assessment results, Course outcome references corroborated by a finding, Training verified competencies/completion, Enrolment admission/cohort where needed, independently verified external qualification or prior-learning finding. Direct assessment uses the Assessment owner where a formal assessment is required. User-supplied documents/claims are untrusted until verified; store protected references, provenance and permitted purpose, not duplicate marks or documents. A reviewer selects evidence revision and records admissible/rejected/pending/disputed/retracted, reason, covered criteria, unit and credited amount, limits and provenance. Source corrections or withdrawal mark affected evidence for impact review, invalidate unfinished evaluations and open review of final cases without changing awards. Remove unadjudicated evidence by marking excluded, retain references where decisions rely on it. Reject evidence belonging to another subject, lacking consent/disclosure or with unapproved source/format. No double counting of an achievement in a credit pool, even via multiple documents or source representations; sharing across cases only when explicitly allowed by scheme and source terms. Credit uses non-negative exact decimal values in the original unit; use explicit authorised conversion factors with rounding rule, no implicit national level equivalence. Prior-learning caps, mandatory outcomes, age/freshness, exemptions and substitution require explicit scheme rules. No negative credit or over-allocation.
+
+Each pathway is a conjunction of required criteria and bounded grouped alternatives (at least N of M); a criterion has a minimum outcome/grade or credit threshold, allowed evidence kinds, optional source/level/age restriction and allocation pool. Optional prerequisite criterion references must belong to the same pinned pathway, be acyclic and be satisfied before the dependent criterion counts as met; unresolved prerequisites keep the dependent criterion incomplete or disputed as appropriate. They cannot override an applicable scheme-wide prohibition or imply chronological learning order unless the qualified scheme expressly requires it. Explicit source-defined grade ordering or qualified mapping is required. Evaluate all permitted paths deterministically at the supplied as-of time using pinned revision and evidence findings. Eligible means at least one complete path satisfies every condition; disputed means a material unresolved contradiction could change outcome; incomplete means missing/unverified required evidence could change outcome; ineligible only when sufficiently complete, undisputed evidence demonstrably fails every available path. Return per-criterion coverage, credit totals in source units, rejected/unused evidence, gaps, reasons, and source revisions. If one path is conclusively eligible, unresolved alternatives do not negate it unless a scheme-wide prohibition applies. Eligibility is advisory to the formal decision and is never an award. Compare qualifications only using qualified framework/revision, outcome and explicit competent recognition/equivalence mappings; return matched, partial, not-comparable or unknown with scope and limitations. No job-fit or licence conclusion.
+
+### 2.3 Award, external outcome, challenge (QUAL-01–08, 12–17)
+
+**Local decision** (recommendAward, decideAward, getAward, listAwards, getHistory): an eligible current case may be recommended for award; a negative or incomplete evaluation may be referred or refused only with qualified reasons, applicable procedural rights and mandated human review. Recommendation records proposed outcome, evidence snapshot and reviewer. Recompute eligibility, validate expected revisions, current policy, legal conditions, independent decision authority and required procedure immediately before commit. An award requires eligible evidence for the selected pathway and positive mandate for award; refusal requires authorised reason and due process. A delegate can recommend or submit only within its scope; if ratification is required, a confirmed competent issuer decision is necessary. No self-approval when independence is required; high-impact decision authority is always separate from evidence assessment and recommendation. Commit one immutable decision and award reference (only for award outcome), close case; subsequent actions append new decisions. Record issuer identity, formal title, scheme revision, pathway, effective date and award classification/grade if the scheme defines it. Never issue a portable credential; expose the retained source fact and event to Credentials, which independently confirms delivery. A failed credential operation cannot undo an award.
+
+**External route** (submitExternal, reconcileExternal, getExternal, listExternal, receiveExternalFinding): an empowered centre prepares a minimised, authorised evidence package with explicit provider and operation identity. Eligibility/recommendation remain local findings only. Persist submission intent before sending, with idempotency reference; Integrations supplies provider-specific exchange, validates callbacks and obtains authenticated status. Track queued, sent, acknowledged, pending, unknown, confirmed, refused, cancelled; transport receipt differs from source decision. Any ambiguous timeout stays unknown; query provider by original reference before retransmit and never send again if provider cannot guarantee safe deduplication. Conflicting responses create disputed review; only a verified source decision with source identifier, version, issuer, subject, scheme, scope and time can establish a qualified external award/refusal. Import an already awarded external qualification through the same verified finding interface, without submitting a new award request. Local operators cannot edit external decisions. An unavailable optional connector does not prevent manual verified evidence intake; no unverified result is accepted. Raw callbacks never mutate source truth by themselves.
+
+**Challenge and disposition** (openAppeal, listAppeals, getAppeal, resolveAppeal, reviewImpact, changeAwardStatus): learner or representative may appeal a decision or admissibility outcome within qualified deadline, or cite a permitted exception. Open appeal references challenged revision, grounds, evidence and requested remedy. Stages submitted, under-review, resolved, withdrawn; reviewer independent of challenged adjudication. Return upheld, partly upheld, dismissed, withdrawn or referred to external authority with reasons and qualified effective date. If correction is needed, resolve appeal and append empowered local correction atomically when authorised; otherwise record referral/required corrective action and separate decision outcome. No overwritten history. Source correction, fraud allegation, mandate change or policy change opens a reviewed impact finding. Local award status awarded, suspended, withdrawn, superseded or reinstated is changed only by an empowered actor under applicable procedure; effective time, reason and predecessor required. A correction to grade/title or replacement produces a new revision or successor linked award, not two active awards for the same decision. A source correction or expiry alone does not revoke. External status changes require separately verified source decisions. As-of reads disclose original and corrected timelines according to scope; no silent retroactive rewriting.
+
+### 2.4 Logical information model
+
+Owned durable schema namespace qualification. All identifiers opaque, non-reused strings (maximum 128 characters); all references are typed (owner, resource type, scope, identifier, revision), never foreign private database keys. Tenant-owned records carry a trusted installation/tenant scope; optional organisation/group boundary is a restriction, not a grant. Public catalogue scope is explicit. Every mutable aggregate uses revision (positive integer), createdAt, updatedAt (UTC instant), createdBy/updatedBy opaque actor references, scope and disposition; immutable versions have revision, recordedAt, actor, effectiveFrom and optional effectiveTo, reason and predecessor. Times use half-open intervals; recorded time cannot be edited. Text is plain localisable text, maximum title 200, code 64, reason 2000 characters; externally supplied text is untrusted. Optional fields below marked ?. All fields otherwise required and singular; arrays have indicated bounds. IDs unique within installation, natural keys unique within owning scope; references must match scope and pinned version. Classification: scheme published subset public; drafts, mandates and operational records restricted; individual cases, evidence, awards, appeals and external records confidential. Only authorised projections cross boundaries.
+
+| Model | Field | Type / cardinality | Meaning and constraints |
+|---|---|---|---|
+| Scheme | id, code, owner, visibility | ID, token, scope, enum private/public | Unique code per owning scope; explicit publication |
+| SchemeRevision | schemeId, revision, title, description?, frameworkRef?, jurisdiction, level?, creditUnit?, totalCredit?, outcomes, pathways, permittedActs, rules, state | ref, integer, text, text, qualified ref, country/region code, source string, source unit, exact decimal, 1–200 outcomes, 1–20 pathways, 1–12 enum acts, Rules, enum | Source level and unit preserved; an unregulated scheme states its own classification, not an invented framework; states draft/published/suspended/superseded/retired |
+| Rules | regulated, acceptFrom/To, awardFrom/To, permittedEvidence, reuse, repeat, gradeScale?, creditMappings, policyRef, retentionProfile, appealWindow, teachOut? | boolean, instants, 1–8 source-kind enum, boolean, boolean, ordered 1–50 grade tokens, 0–100 qualified mappings, ref, ref, duration/calendar rule, TeachOut | Explicit constraints from competent issuer, policy/legal evidence; dates ordered, no unbounded automatic conversion |
+| Pathway, Criterion | id, label, groups; criterionId, outcomeRef?, evidenceKinds, gradeMin?, creditMin?, pool?, ageLimit?, allowedSource?, prerequisiteRefs?, substitution? | ID, text, 1–50 groups with N and 1–50 criteria (max 200 criteria per revision); typed values per criterion, 0–199 prerequisite criterion IDs in same pathway | N within M, at least one measurable criterion, grade min belongs to scale, pool allocation unique, prerequisite references acyclic, explicit approved equivalent mapping |
+| TeachOut | schemeRevision, allowedCases/cohort, admissionEnd, evidenceEnd, awardEnd, authorityRef, noticeRef? | ref, bounded selection, instants, qualified ref, ref | No new unapproved admission; deadlines ordered; notice and review as applicable |
+| AuthorityAssertion | id, issuerRef, centreRef?, sourceRef, parentRefs, schemeScope, acts, jurisdiction, cohort?, verificationRef, observedAt, validFrom/To, freshUntil, status, restrictions, reviewer | refs, 0–16 parent refs, explicit scheme/version list, 1–12 acts, jurisdiction, optional ref, qualified finding ref, instants, enum, typed restrictions, actor | No delegation cycles; child interval/act/scope subset of all parents; final proof immutable |
+| Case | id, subjectRef, issuerRef, schemeRevision, pathwayPreference?, mode, state, admissionRef?, assignedReviewer?, attempt, evaluationRef?, decisionRef? | refs, optional ref, mode local/delegate/external; direct or mixed is a pathway kind, not issuing authority, enum, integer, refs | Subject is IAM or authorised Party reference; attempt positive; state rules §2.2 |
+| Evidence | id, caseId, sourceRef, kind, subjectRef, findingRef?, observedAt, freshUntil?, status, achievementKey, allocations, reason?, reviewer? | refs, enum, instants, enum, stable scoped source identity, 0–200 Allocation, text, actor | Exact evidence version and source status; confidential; never copies raw grade history |
+| Allocation | criterionId, pool, amount?, unit?, grade?, mappingRef? | ref, token, decimal, token, grade token, qualified ref | Non-negative; per-achievement/pool sums bounded by accepted proof; minimum precision six decimal places, reject overflow or excess precision |
+| Evaluation | id, caseId, schemeRevision, evidenceRevisions, evaluatedAt, asOf, policyRef, result, pathwayResults, gaps, totals | refs, instants, enum, bounded typed criteria results (criterion, status, refs, allocated amount/unit, reason), totals per unit | Immutable; valid for exactly evidence/scheme/authority preconditions; no derived claim of award |
+| Recommendation | id, caseId, evaluationRef, actor, proposedOutcome, reason, procedureRef? | refs, actor, enum award/refuse/refer, text, ref | Invalidate on consequential input change |
+| Decision / Award | id, caseId, evaluationRef, recommendationRef?, issuerRef, mandateRef, policyRef, procedureRef?, outcome, reason, awardId?, schemeRevision, pathway?, grade?, classification?, effectiveAt, predecessor?, externalDecisionRef? | refs, enum award/refuse/refer/correct/suspend/withdraw/reinstate, text, instant, optional refs and source classification | Immutable journal; award reference only for an award/status transition; formal and recorded time distinct; verified external finding retains source ownership |
+| ExternalSubmission | id, caseId?, providerRef, operationRef, packageDigest, sourceDecisionRef?, state, lastObservedAt?, nextAttemptAt?, attempts, deadline, cancellationRequested, receiptRef? | refs, opaque digest, enum, instants, integer, boolean | No secret or raw callback; unique provider/request key; imported decision may lack local case but requires subject, scheme and issuer via qualified finding |
+| Appeal / ImpactReview | id, caseId/awardId, challengedRevision, subjectRef, grounds, evidenceRefs, requestedRemedy?, deadlineExceptionRef?, openedAt, dueAt, reviewer?, status, resolution?, resultingDecisionRef?, sourceReferral? | refs, text, 0–100 refs, optional reason text, optional qualified exception ref, instants, optional actor, enum, qualified outcome and reason, refs | Requested remedy required for an appeal, not an impact review; deadline exception applies only to an appeal. Independent review; immutable resolution; original decision preserved |
+| OperationReceipt / Outbox | operationId, scope, actor, kind, inputDigest, expectedRevision, state, resultRef?, recordedAt, correlationId; eventId, resourceRef, sequence, eventType, payloadVersion, effectiveAt, committedAt, deliveryState | IDs, refs, digest, enum, instants, positive sequence | Durable request/result deduplication, event fact atomically stored with source commit; delivery metadata separate |
+| Disclosure / Retention | resourceRef, purpose, authorityRef, permittedFields, recipientRef?, expiresAt, holdRef?, disposition | refs, enumerated purpose/fields, instant, enum | Do not replace Privacy/Legal source records; retain only required evidence of actual disclosure and retention disposition |
+
+| Relationship | Target model / owner | Cardinality | Integrity and lifecycle rule |
+|---|---|---|---|
+| Scheme revisions, pathways, criteria | Scheme and SchemeRevision | 1:N | No published revision mutation or deletion while referenced |
+| Case subject / issuer | IAM or Party / competent legal authority | N:1 each | No inferred identity matching, explicit trusted references |
+| Case scheme, mandate and pathway | SchemeRevision, AuthorityAssertion | N:1 each | Same approved scope; migrate explicitly |
+| Evidence and evaluation | Case | 1:N each | Evaluation pins exact source and evidence revisions |
+| Decision and award history | Case; Award | 1:N; 1:N decisions | At most one active award per permitted attempt; predecessor acyclic |
+| External finding and appeal | ExternalSubmission; Case/Award | 0:N | Independently verify, preserve original and effective dates |
+| Receipt and event | Owned aggregate | 1:N | Unique request identity and monotonically ordered resource sequence |
+
+### 3. Public semantics
+
+Compatibility 1 typed operations, independent of framework. Port context supplies trusted caller, scope, purpose, assurance, correlation; not caller-selected authority. Every protected read is resource/field-authorised; command adds idempotency key, expectedRevision for existing aggregate, reason where consequential and procedure evidence reference where mandatory. Return a typed discriminated result: committed with owned revision and receipt; accepted with durable work reference (not committed award); rejected with no effect; uncertain/unknown with receipt and next safe reconciliation; read complete/partial with source, observedAt, asOf, revision, scope, limitations. A refusal is a committed business decision, not a rejected request. List filter types: scope established by IAM, status enum, scheme/issuer/subject/cohort references where authorised, effective/recorded date range and bounded search ≤200 chars; sort by effectiveAt, updatedAt, code/title or id as applicable plus ID tie-break, cursor opaque bound to query/scope/snapshot. Catalogue additionally supports bounded filters by published jurisdiction, framework reference/version, original level token and scheme state, applied only to disclosed values; no cross-framework numerical ordering or implied equivalence. Staff worklists may sort by disclosed lifecycle state or qualified due date (earliest applicable case/appeal deadline, authority freshness/validity expiry, or external reconciliation deadline as relevant). Unknown/withheld due dates sort last in either direction and remain labelled unknown; use ID tie-break. These are fields of the owner projection, not client-generated priorities. Reject invalid filters and loss of snapshot explicitly. Detail accepts optional asOf, includes history only through authorised projection. Request models refer to §2.4; no provider SDK types. No public direct database interface; native query/export suffices.
+
+**Catalogue projection (non-persistent):** listSchemes/getScheme expose only authorised fields of Scheme and SchemeRevision, including version/state, title, approved description, jurisdiction, framework/revision, original level/credit amount/unit where defined, permitted outcomes/pathway requirements, effective/admission/award dates and teach-out limitations. An issuer attribution or recognition statement is returned only if a current permitted qualified assertion supports that exact attribution and disclosure; otherwise return unknown or omit restricted fields. Publication is not itself recognised status. The public descriptive comparison is a presentation arrangement of up to two independently authorised getScheme projections; formal comparison remains compareQualifications with comparison.view and qualified source limitations. No new transport or comparison authority.
+
+**Case progress projection (non-persistent):** getCase returns a disclosure-scoped projection derived by Qualification from the pinned SchemeRevision, Case, admitted Evidence and current Evaluation. listCases returns its permitted summary only. Include case/qualification ref and revision, permitted scheme title/issuer, lifecycle state, selected pathway preference and available pathway IDs/labels, evaluation ref/result/evaluatedAt/asOf when available, freshness (current/stale/not-evaluated/unknown (current only when pinned evaluation and consequential source, rule and authority preconditions remain confirmed)), qualified criterion results (criterion ID/label, state met/not-met/pending/disputed/unknown, permitted evidence refs, accepted amount/unit, threshold/unit, permitted reason and outstanding evidence kind where known), group N, disclosed met count and uncertainty, qualified totals by original unit/pool and applicable threshold where defined, current decision/award and appeal references where disclosable, source-supported deadlines and scope/coverage limitations. Source computes group counts and credit totals from the same evidence snapshot and allocation rules (§2.2); evidence reuse does not create extra credit. Display a ratio only where the count or credit denominator is known, positive, comparable, permitted and current: group met count/N (only when coverage is complete for that disclosed group; capped for visual bar, retain actual count), credited amount/applicable threshold in the same unit (cap bar, retain actual amount). Do not add alternative paths, incompatible units, or unverified or disputed evidence to a confirmed numerator. No overall percentage, predicted grade or implied award. Where a new case has no evaluation, show prior admitted evidence as such and criteria not evaluated; a superseded evaluation is explicitly historical and cannot be presented as current. Redact restricted details and suppress aggregate counts when disclosure would expose restricted evidence. This projection adds no durable progress state, new transport or client-side evaluation. Expose actionable gaps from current source facts, not inferred permission; the UI separately checks authority of each offered operation.
+
+### 3.1 Operation and endpoint catalogue
+
+HTTP base /api/qualification/v1; paths relative. Methods GET never mutate; POST command body JSON, including idempotency key, expected revision and relevant fields; path IDs authoritative and must agree with body. GET filters/cursor/asOf in query, no personal names or confidential terms in URLs; protected complex queries use POST /query as specified below. Permissions prefixed qualification. Public catalogue read only if explicitly published and authorised for public visibility; protected variants require scheme.view. No direct HTTP bypass of procedure or domain validation. 200 read/committed command, 201 created record, 202 accepted work, 400 invalid, 401 unauthenticated, 403 insufficient authority, 404 indistinguishable absent/concealed, 409 revision/replay/state conflict, 429 throttle, 503 required dependency unavailable; unknown external result 202 only if durable reconciliation accepted, otherwise 503 with uncertainty and correlation. Safe RFC 9457 projection; no claim of non-commit from status alone.
+
+| Typed operation | HTTP method and path | Permission | Input → Output |
+|---|---|---|---|
+| listSchemes | GET /schemes | public or scheme.view | List filters including catalogue filter fields → authorised catalogue summary page |
+| getScheme | GET /schemes/:id | public or scheme.view | ID, revision/asOf → authorised catalogue/revision projection and effective status |
+| createScheme | POST /schemes | scheme.manage | Scheme and draft revision → committed draft |
+| reviseScheme | POST /schemes/:id/revisions | scheme.manage | base revision, changed complete definition → new draft or discarded draft when explicit discard action |
+| publishScheme | POST /schemes/:id/publish | scheme.publish | draft revision, reviewed authority/policy/procedure → immutable published revision |
+| changeSchemeStatus | POST /schemes/:id/status | scheme.publish | revision, suspend/retire/teach-out/restore, qualified constraints → committed effective status |
+| listAuthorities | GET /authorities | authority.view | filters → limited assertion page |
+| getAuthority | GET /authorities/:id | authority.view | ref/asOf → qualified assertion chain and freshness |
+| recordAuthority | POST /authorities | authority.manage | source, issuer, scope, acts, finding and restrictions → pending or verified version |
+| recheckAuthority | POST /authorities/:id/recheck | authority.manage | ref, revision → verified assertion or accepted work/unknown |
+| openCase | POST /cases | case.open | subject, issuer, revision, mode, pathway/admission → open case |
+| getCase | GET /cases/:id | case.view | ref/asOf → permitted case and source-qualified progress projection |
+| listCases | POST /cases/query | case.view | typed filters (including confidential subject ref) → authorised page with permitted progress summaries |
+| migrateCase | POST /cases/:id/migrate | case.manage | target revision, mapping, review and consent/authority → committed case revision |
+| withdrawCase | POST /cases/:id/withdraw | case.manage or case.self | reason, ref → withdrawn or external cancellation pending |
+| addEvidence | POST /cases/:id/evidence | evidence.submit | sourceRef, kind, subject, finding? → evidence pending/admitted only with trusted finding |
+| assessEvidence | POST /cases/:id/evidence/:eid/assess | evidence.assess | evidenceRevision, finding, admissibility, allocation, reason → new assessment revision |
+| removeEvidence | POST /cases/:id/evidence/:eid/exclude | evidence.submit | ref, reason → excluded or conflict where decision relies on evidence |
+| evaluateEligibility | POST /cases/:id/evaluate | evidence.assess | asOf, source revisions → stored Evaluation |
+| compareQualifications | POST /compare | comparison.view | two qualified scheme/award references, requested context/asOf → qualified comparison |
+| recommendAward | POST /cases/:id/recommend | award.recommend | Evaluation ref, proposed outcome, reason → Recommendation |
+| decideAward | POST /cases/:id/decide | award.decide | evaluation, recommendation?, mandate, outcome, reason, effectiveAt → Decision + Award if awarded |
+| getAward | GET /awards/:id | award.view | ref/asOf → permitted award and certainty |
+| listAwards | POST /awards/query | award.view | typed filters → page of permitted awards |
+| getHistory | GET /history/:kind/:id | history.view | kind scheme/authority/case/award/appeal, ref, asOf, cursor → immutable authorised timeline |
+| submitExternal | POST /cases/:id/external | external.manage | provider, intent, approved evidence selection → accepted submission or confirmed source result |
+| listExternal | GET /external | external.view | filters → submission/receipt states |
+| getExternal | GET /external/:id | external.view | ref → current known source status, limits |
+| reconcileExternal | POST /external/:id/reconcile | external.manage | ref, receipt, cancel/recheck intent → accepted work, confirmed result or unknown |
+| receiveExternalFinding | POST /external/findings | external.manage | verified finding and source subject/issuer/scheme/version/ref, optional submission → committed qualified external record or dispute |
+| openAppeal | POST /appeals | appeal.open | challenged ref/version, grounds, permitted evidence refs, requested remedy, qualified deadline exception where applicable → submitted appeal |
+| listAppeals | GET /appeals | appeal.view | filters → permitted appeal page |
+| getAppeal | GET /appeals/:id | appeal.view | ref → permitted case and outcome |
+| resolveAppeal | POST /appeals/:id/resolve | appeal.resolve | outcome, reviewer, reason, authority/procedure, corrective decision? → resolved/withdrawn/referred |
+| reviewImpact | POST /awards/:id/impact | award.review | corrected source or mandate, impact reason, outcome review/referral → review record |
+| changeAwardStatus | POST /awards/:id/status | award.decide | correction/replacement/suspend/withdraw/reinstate, effectiveAt, mandate/procedure and reason → new decision or external referral |
+| queryReport | POST /reports/query | report.view | projection, measures, scope filters, grouping, asOf → bounded source report and coverage |
+| exportRecords | POST /exports | export | projection, fields, filters, reason, format JSON/CSV, snapshot → authorised bounded export or refusal |
+| importRecords | POST /imports | scheme.manage or external.manage | version 1 JSON catalogue draft or qualified external finding batch, mode preview/commit → per-record validation/receipt; same underlying operations and permissions |
+| getOperation | GET /operations/:id | original operation permission | operation ref → qualified receipt with current disclosure |
+| listWork | GET /work | operations.view | status filters → scoped operational queue, health and lag |
+| retryWork | POST /work/:id/retry | operations.manage | ref, reason → safe retry/reconciliation receipt |
+
+Import preview does not mutate; commit all valid items individually (explicit accepted/rejected/unknown per item, no hidden partial outcome), repeat keys per item. Imported external findings cannot create local awards. CSV formula injection protected; JSON preserves source units, versions and null/unknown distinctions. Export respects separate authority, purpose and mandatory evidence before disclosure. Original archived results are not anonymously exportable. Report measures distinct cases by status, unique active awards and refusals, pathway credit completion, appeals/time-to-resolution, mandate expiry and reconciliation backlog; group by permitted scheme revision, issuer, jurisdiction, pathway, period, decision/status; report observed/effective time, scope, unique denominator, excluded/unknown count and completeness, never count credential issue or retries as award. Suppress privacy-risk small groups per governing policy (default fewer than five for non-case-level aggregates). Reporting composes approved projections, not direct SQL. Search contributes only public catalogue or explicitly scoped permitted projection fields, reference/version/status and freshness; source authorises detail and actions. No protected evidence text/index, broad shared ranking statistics or independent cache provider; public catalogue cache max 60 seconds, invalidate on published revision/status change, never cache authority, eligibility, permission or confidential views. Revalidate public visibility before serving; degrade to source or unavailable.
+
+### 3.3 Errors
+
+Register catalogue source qualification, schema 1, stable code and equal message key qualification.error.<suffix>; code qualification.<suffix>. Safe parameters only bounded opaque field key or status enum, never learner/issuer name, provider detail or raw evidence. Outcome asserted only by Qualification, normalise through Error Normalisation's normaliseError using trusted code extraction. Generic unknown fallback; client receives authorised public projection only. Rejected means no effect unless explicitly uncertain; retry conditional on new preconditions or original receipt. HTTP mappings §3.1.
+
+| Code suffix | Meaning / category | Outcome and retry | Message reference / disclosure |
+|---|---|---|---|
+| invalid-input, invalid-rule, invalid-source, invalid-interval, unsupported-format, limit-exceeded | invalid; malformed model/rule/source/time/format/limit | rejected; correct input | matching key, approved field if safe |
+| unauthenticated | unauthenticated | rejected; establish caller | generic |
+| forbidden, assurance-required, purpose-denied, procedure-required | forbidden; denied authority, inadequate assurance, disclosure or missing procedure | rejected; obtain lawful authority/evidence | generic outside authorised scope |
+| not-found | not_found; absent or concealed | rejected; no distinction | generic |
+| stale-revision, duplicate-request, invalid-transition, duplicate-award, evidence-conflict, policy-changed, hold-active | conflict; concurrency, replay, illegal lifecycle, inconsistent evidence or restriction | rejected; refresh/review | authorised resource context only |
+| mandate-unproven, evidence-incomplete, comparison-unknown | conflict; required proof insufficient | rejected consequential act; resolve gaps; native read may return qualified outcome | scoped explanation |
+| external-uncertain, audit-uncertain | unavailable; external or mandatory evidence outcome cannot be confirmed | uncertain/accepted pending if durably recorded; reconcile, never blind retry | opaque receipt |
+| dependency-unavailable, time-untrusted, settings-invalid, incompatible-version, recovery-required | unavailable; required prerequisite unsafe or missing | rejected or unknown if interrupted; restore/reconcile | generic safe prerequisite |
+| throttled | throttled | rejected; bounded backoff | retry interval when known |
+| unexpected | internal | unknown unless source confirms non-commit; reconcile | generic correlation |
+
+Log diagnostic catalogue qualification.validationRejected (warning when aggregate), qualification.accessDenied (warning), qualification.sourceUnavailable (warning), qualification.authorityStale (warning), qualification.conflict (info), qualification.externalUnknown (error), qualification.auditGap (critical), qualification.outboxLag (warning), qualification.taskFailed (error), qualification.recoveryRequired (critical), qualification.ready (info), qualification.unexpected (error). Submit via Logging diagnostic intake, bounded operation/feature, source revision, UTC observedAt, severity, safe code, correlation and opaque cause ref. No protected payloads, credentials, names or free-form provider text. Logging failure increments redacted local metric; never recurse or undo committed result. Observability receives queue lag, stale assertions, dependency status, counts, latency and failures without subject IDs or tenant-wide privileged content.
+
+Audit definitions qualification.schemeChanged, authorityChanged, caseChanged, evidenceAssessed, evaluationRecorded, recommendationRecorded, decisionRecorded, externalSubmitted, externalReconciled, appealOpened, appealResolved, awardChanged, impactReviewed, disclosure, export, retentionApplied, deniedPrivileged, operationalIntervention. Include actor/workload and authority, scoped opaque resource/previous-new revision, purpose, applicable policy/procedure, operation/outcome, time, correlation and evidence reference; excluded raw evidence. Record attempts distinct from committed results; mandatory audit capture for privileged changes, issuing mandate, decisions, appeal, cross-context access, export, erasure and override. Require durable attributable capture/intent before affected effect/disclosure and reconcile Audit intake receipt; if policy requires independently confirmed receipt, hold effect until confirmed, revalidate grant and snapshot, distinguish intent and outcome. Audit unavailable cannot silently waive mandatory evidence. Audit custody and verification remain Audit-owned.
+
+## Permissions
+
+### 4. Roles, permissions and data protection
+
+IAM Integration supplies caller/access, operations check permissions and exact resource scope server-side at invocation/commit. Register permissions using Authorisation's published catalogue syntax; assign via its governed roles, not hard-coded roles. Prefix every permission below qualification.; operation catalogue uses suffix. View risk low unless confidential (medium); ordinary case changes medium; high requires AAL2; critical requires phishing-resistant AAL2 within 15 minutes. Apply stricter policy/issuer constraints and revocation, no role inheritance across tenants. Human high-impact decision, publication, delegation, withdrawal/reinstatement, appeal and export require critical assurance; a workload cannot exercise these. Independent adjudicator is not the evidence assessor/recommender; independent appeal reviewer is not challenged decision actor. No role by default grants broad subject access. Subject self access only where IAM verifies current subject/representation and source policy authorises; a protected view permission remains necessary.
+
+| Permission | Purpose / action | Resource and scope | Authority / constraints |
+|---|---|---|---|
+| scheme.view, scheme.manage, scheme.publish | read, draft/change/import, publish/status | scheme owner scope | view low, manage high, publish critical |
+| authority.view, authority.manage | read, record/recheck | issuer, centre, scheme/act scope | view medium, manage critical |
+| case.open, case.view, case.manage, case.self | open, view, migrate/withdraw, own withdrawal | case subject/issuer/tenant; explicit representation | open/view/self medium, manage high; own only |
+| evidence.submit, evidence.assess | attach/exclude, adjudicate/evaluate | case evidence scope | medium submit, high assess; subject may submit own only |
+| comparison.view | qualified comparison | necessary disclosed references | medium, purpose restriction |
+| award.recommend, award.decide, award.view, award.review | recommend, final/change, read, impact review | case/award and independently verified act | high, critical, medium, high respectively |
+| external.view, external.manage | status, submit/reconcile/import/finding | confined issuer/provider | medium, critical; workload verified intake only through server port |
+| appeal.open, appeal.view, appeal.resolve | submit, read, independent resolve | subject, challenge and issuer scope | medium, medium, critical |
+| history.view | versioned history | exact resource/field scope plus underlying view | medium; no broad audit permission |
+| report.view, export | native measures, disclosure/export | permitted source projections | medium, critical; underlying view also required |
+| operations.view, operations.manage | work/status, manual retry | confined tenant or explicitly delegated installation operational scope | medium, high; no decision substitution |
+
+Context: installation independent; tenant is primary isolation, organisation/group restrictions explicit and validated through current IAM. Tenant hierarchy, group parentage, memberships, payer, installation ownership and infrastructure access grant no business access. Personal context supports own case/award, not general catalogue administration. Public context only approved catalogue fields; anonymous verification of protected award IDs prohibited. Installation-owned shared scheme revisions may be adopted by tenants through explicit permitted reference; no sharing of cases or mandates. Cross-tenant exchange requires explicitly qualified source disclosure to specific receiving scope, purpose, recipient and fields, not direct record access; no global matching. Denial masks existence. Domain 2 receives redacted operational health, not learner details by default; Domain 1 has no business authority; emergency access never waives awarding/legal or mandated procedure.
+
+Policy supplies typed definitions for eligibility constraints beyond scheme rules, allowed issuer acts, approval/ratification, appeal windows/exceptions, credit reuse, disclosure, retention and entitlements. Facts scheme/revision, jurisdiction, issuer/centre/act, case status, evidence/eligibility, actor and scope, asOf; admissible outcome allow/deny/unknown plus bounded constraints/procedure requirement and policy revision. Precedence legal/competent-authority restrictions and security floors > binding policy > scheme rule > technical preference; reject contradictions. Qualification owns deterministic scheme calculations, not general policy evaluation. No procedure if confirmed none; otherwise use Workflow completion bound to exact actor/participants, scope, action, request digest, domain revision, policy/procedure revision and validity, verify current evidence/replay before commit. Unknown required policy refuses affected act. Commercial entitlement to use Qualification never creates issuer mandate or individual permission.
+
+Regulatory and privacy scope: apply actual jurisdiction-specific competent authority evidence and Legal Compliance qualified constraints, not universal legal assertions. Ofqual General Conditions of Recognition (England), Qualifications Wales Standard Conditions and CCEA Regulation General Conditions differ; record current applicable version, designation and legal constraints per qualification. Ofqual handbook sections D and I inform withdrawal and appeal provisions where applicable. SCQF credit/level, EQF, ISCED 2011/ISCED-F 2013 are descriptive frameworks, not automatic equivalence. Lisbon Recognition Convention and competent ENIC-NARIC findings where applicable; optional ELM/ESCO, CASE and CTDL interchange mappings retain source revision. ISO 21001, ISO 29993 and ISO/IEC 17024 apply only where independently qualified for an organisation or certification regime; ISO 15489-1, ISO/IEC 27001/27701 guide records/security/privacy; no certification claimed. Credentials owns VC 2.0, Open Badges 3.0, CLR 2.0 and European Digital Credentials profiles. Apply relevant data protection law (including UK GDPR where applicable), WCAG 2.2 AA, BCP 47/CLDR and platform security standards. QUAL-10 requires implementation acceptance against actual official recognition, registry/proof, terms, jurisdiction-specific appeal, retention and teach-out rules; no assumed regulator API or legal conformance.
+
+Retain only lawful minimum evidence, source refs rather than documents; allow qualified source rectification, restriction, export and erasure through Privacy/Legal instructions, preserving necessary decision history and holds. No fixed legal retention period invented: each scheme must have qualified retention profile covering drafts, rejected/withdrawn cases, award and appeal history, proof, exports and receipts; missing profile blocks publication/adjudication. Expired data restricted and purged when permitted, holds supersede disposal; confirm actual deletion, qualified partial/held result and reconcile backups on restore. Protect data in transit and at rest through approved infrastructure, scoped DB roles/RLS, no secrets in browser or logs; bounded schema validation, safe rendering, no client trust, origin/CSRF protections, rate/size limits, authenticated provider callback, replay and substitution protection. If evidence attachments supplied, Storage owns bytes and content-security validation applies before reference acceptance; no embedded arbitrary URLs or fetching uncontrolled addresses. Prevent bulk enumeration, inference via analytics, shared-cache leakage and unauthorised student profiling.
+
+Register dotted permission names using Authorisation's action syntax, e.g. qualification.award:view for qualification.award.view, qualification.scheme:manage for qualification.scheme.manage; qualification:export for export. No hardcoded role inheritance.
+
+## Screens
+
+Optional independently mountable catalogue, learner and administration entries; mounted paths below or host-selected equivalents. Host supplies selected path, current authorised client/context, locale, shared theme/UI, navigation and help. Disable with presentation:false (no presentation route registration). The headless server is independent and no unstyled mode exists.
+
+```ts
+export type Client = { [K in keyof QualificationService]:
+ QualificationService[K] extends (c:any,q:infer Q,...args:any[])=>infer R
+ ? (q:Q,call?:Call)=>R : never }
+export function createQualificationClient(o:{fetch:typeof fetch;prefix?:string}):Client
+export type PresentationProps = {client:Client;basePath:string;locale:string;contextKey:string;
+ route:{path:string;params:Readonly<Record<string,string>>}}
+export type PresentationEvents = {navigate:{path:string};receipt:{operation:Ref;state:Result<never>['state']};
+ error:Failure;contextChange:{contextKey:string}}
+// Each workspace mounts with these props, emits named events; no required slots.
+// Context key changes clear protected state; receipt and navigation events are not authority.
+```
+
+### 6.1 Presentation contract and visual language
+
+The optional, separable Qualification presentation is a complete task-oriented experience for public visitors, learners, scheme governors, evidence reviewers, independent awarding officers, appeal reviewers and operators. The framework-independent typed/HTTP service remains usable without presentation. The host mounts the selected entries through the qualification-presentation contribution. Each entry supports standalone host placement and authorised embedded use; qualification owns its screen content, domain messages and task orchestration, not a second shell, IAM interface, theme or component library. Embedding does not change permission, scope, procedure, accessibility or source ownership. Default routes are below; use host-selected equivalents when mounted elsewhere.
+
+Apply the Presentation Standard UX-01–12 and its accepted visual references (Configuration for adaptive workspaces, Logging for operational workspaces), the UI design and Theme Manager effective semantic tokens. Use the published UI primitives such as UiWorkspace, UiNavigation, UiSurface, UiAdaptiveRow, UiButton, UiInput, UiSelectMenu, UiTable, UiBadge, UiAlert and UiEmptyState as appropriate; complex domain-specific visual arrangements compose these primitives. Do not invent required library exports. Accessible native controls remain valid for domain arrangements where shared primitives suffice. No independent palette, fonts, CSS reset, global component variants or generic editing engine.
+
+| Visual aspect | Required presentation |
+|---|---|
+| Workspace hierarchy | A rounded, restrained content workspace within the host shell. Header shows task title, active authorised context, meaningful state and at most one dominant next action. Use a short descriptive subtitle only when needed; contextual help at top right. Section navigation uses icons with visible text, neutral selected fill and bottom/current-location indicator; security-restricted destinations are omitted. Secondary actions near the record they affect; exceptional/destructive actions visually separated from routine actions. |
+| Colours and surfaces | Theme roles for background, raised surface, border, text, muted text, accent, focus and semantic success/info/warning/error. Prefer quiet neutral surfaces and borders over multiple competing accents. Status uses text plus optional icon or passive badge; never actionable badges or colour alone. Distinguish eligibility, verification, decision, regulatory recognition and credential delivery as separate labelled states, even when all positive. Show potentially misleading or uncertain information with adjacent qualification, not a distant footnote. |
+| Typography and density | Use shared title, heading, body, label and supporting text roles. One clear page heading, consistent section hierarchy, readable prose measure (approximately 65–80 characters where practical), aligned numeric columns and tabular numerals where supplied by the theme. Label units beside every grade, credit and measure. Readable body defaults and fewer fields for learner views; compact data tables for staff only where density improves review. Do not shrink text to fit. |
+| Spacing, components and iconography | Consistent shared spacing and radius scale; separate sections with surface, heading and spacing rather than repeated heavy cards. Align related fields and list/detail headers; use whitespace to make groups recognisable. Familiar, consistently positioned search, filter, clear, sort, refresh and action controls. Icons support text and accessible names; no decorative illustrations in adjudication screens, nor arbitrary seals, trophies or accreditation imagery. Use the actual approved scheme/issuer title instead of fabricated branding. |
+| Data and visual explanations | Use labelled progress bars only for bounded, disclosed measures (§3); meaningful source values adjacent, never a fabricated overall qualification score. Alternative pathways use grouped criteria and explicit N of M rules. Recognition/delegation displayed as a qualified chain; chronology as an accessible ordered timeline; comparisons as aligned attributes; reports as count/period charts only when useful alongside equivalent accessible tables. No hidden information in hover-only content, decorative statistics, source-free indicators or animation that implies commitment. Reduced-motion preference respected. |
+
+### 6.2 Adaptive structure, navigation and common interaction
+
+Arrange content by available container width rather than device alone. At narrow widths (under approximately 48rem), present a single logical column: compact header, wrapping or disclosed section navigation, filter summary, record cards or labelled scroll region for genuinely comparative tables, and dedicated detail/editor views. At intermediate widths, allow two-column grids and list/detail only when both remain readable; otherwise use dedicated detail. Wide (approximately 75rem and above) supports a master list, primary workspace and optional contextual evidence/summary panel when each pane has sufficient intrinsic width. Do not force a third pane or fixed-width sidebar. A persistent action bar is permitted only if it does not cover content, focus or the on-screen keyboard; otherwise actions reflow at the end of the form. Tablet portrait and landscape, narrow embedding, RTL, reduced-motion and text magnification retain identical authorised functions. Dense grade/criterion matrices and comparisons may scroll within a labelled region, never the whole page horizontally.
+
+Public catalogue is accessible directly from host navigation. Signed-in personal entry opens own qualifications, not an administration dashboard. Staff entry opens authorised issuer queues; section links lead to the corresponding filtered list, not another global navigation mechanism. Detail breadcrumbs use scheme title and safe reference/label, no names or confidential terms in document title, URL or referrer. Deep links independently authorise resource; back restores same-scope list filters, cursor where still valid and originating row focus; after deletion or scope change focus moves to an appropriate heading/next row. Clear active filters with one action. Search uses bounded owner queries and cancellation of obsolete reads; paging is cursor-based and displays known count/coverage, never a guessed total. Cards and tables use the same service results, no separate mobile rules.
+
+Common task pattern: select record → establish source facts and state → show permitted next actions and explanatory prerequisites → group form inputs with inline guidance → review consequential changes → explicitly confirm → show receipt and next step. A simple read or reversible local UI action needs no confirmation. Destructive, published, external or high-impact changes show exact resource/revision, consequences, required reason and policy/procedure/assurance before final action. Required procedures cannot be bypassed; delegate assurance and procedure execution to IAM Integration/Workflow through their authorised public composition, never draw a substitute approval. Confirmation dialogs use named confirm/cancel, visible initial focus, focus containment and restoration; prevent repeat mutation until a definitive outcome or safe reconciliation. Closing a pending dialogue, refreshing or navigating away does not cancel a committed or in-flight source command.
+
+Use progressive disclosure for technical provenance and rarely used advanced constraints, while essential rules, limitations, due dates and actions remain visible. Inline hints explain credit unit, revision, issuer scope, evidence kind, status and reason in plain language. Inputs have visible labels, examples where helpful, explicit required/optional distinction and source-appropriate controls. Bounded reference selectors retrieve only authorised results; no global subject enumeration or arbitrary cross-context search. Preserve valid edits on validation failure, focus first invalid input and provide accessible error summary with field links. Mark unsaved changes; cancel/discard is local unless invoking explicit source discard. No implicit persistence or browser-stored confidential drafts; only explicit authorised draft save. On revision conflict show authorised before/current values, require intentional refresh/reapply and re-confirm; never silently overwrite or repeat high-impact submission.
+
+Represent first loading, refreshing existing permitted data, true confirmed empty, filtered no results, partial data, stale, denied/concealed, unavailable, validation error, conflict, accepted/pending, uncertain and committed outcome distinctly. Use skeletons only with accessible loading status, bounded refresh/retry, plain correction guidance and correlation/receipt when permitted. Never display sample records in production or convert missing data into zero. A rejected award decision and an unsuccessful command are separately labelled. Refresh read-only source data after confirmed mutations; discard stale response on context change. Pending external outcome shows confirmed last receipt and next reconciliation option, not an award. Permission denial and revoked access immediately remove protected material from every visible or cached panel, including details, selection and comparisons. Context switch pauses old requests, clears transient sensitive state, warns of unsaved work and reauthorises; approval state and authority are never inherited from another case/organisation/tenant.
+
+### 6.3 Screen composition and user journeys
+
+The following routes are relative to /qualifications except /my-qualifications (a separately mountable personal entry). Each row specifies visual order, information, interaction and the complete set of data/command operations for that screen. Exact permissions, input models and confirmation/authority requirements are those in §§3.1/4; all buttons, deep links, row selections, detail panels, filters, exports and receipts inherit them, including history.view plus source-resource view and export plus source view. Navigation to another screen invokes that destination's authorised query. In-place tabs, disclosure, compare layout, local sorting of already supplied bounded values and unsaved editor rearrangement are presentation-only, never source mutations. A source-owned destination is identified separately below. Use labelled links for destinations, buttons for actions, text for passive states. Each screen includes the common states, validation, recovery, help and locale rules in §§6.2/6.4. Public contribution entry identifiers catalogue, learner and administration belong to the existing qualification-presentation contract; no separate package, business API or mandatory new dependency. The public client contract documents their supported mounting, route/context inputs, permission-aware navigation and event/receipt handling.
+
+| Screen / default route | Visual composition and task behaviour | Public operations |
+|---|---|---|
+| Catalogue /catalogue; /catalogue/:id | Public discovery header with search, jurisdiction/framework, source level, status and date filters where supported by authorised catalogue projection. Cards on a responsive grid, alternate list for compact use. Each card prioritises title, actual issuer if disclosable, framework/level, original credit amount/unit if applicable, effective status and short description; absent attributes explicitly unavailable, not inferred. Detail: summary, pathways and requirements, admission/award dates, permitted teach-out and recognition limitations; next action is start application where enabled. Select at most two visible catalogue revisions for aligned descriptive comparison, including framework, levels, credit units, outcomes, prerequisites and dates using getScheme projections. Side-by-side on wide containers; grouped attribute pairs stacked on narrow. Differences highlighted by label/marker, not ranked by difficulty; no equivalence from matching labels or numbers. Only a separately authorised qualified comparison action uses compareQualifications, retaining methodology, scope, as-of time, limitations and unmatched/unknown criteria. Anonymous descriptive comparison never exposes protected awards. | listSchemes, getScheme, compareQualifications (comparison.view only), openCase (case.open only) |
+| Overview / | Staff workspace: context header, compact count tiles for awaiting decision, evidence awaiting review, open appeals, expiring mandates and uncertain external outcomes, derived from permitted queryReport with denominator, freshness and scope. Each count routes to its corresponding authorised filtered queue; if the viewer cannot query one, omit it rather than show zero. Under tiles, prioritise deadline-bearing/blocked work in source-supported sort order, then scheme/status and recent permitted items; no fabricated urgency or staff-performance ranking. Use responsive queue lists, not a decorative analytical dashboard. | queryReport, listCases, listAuthorities, listAppeals, listExternal |
+| Schemes /schemes; /schemes/:id | Searchable catalogue and version list with explicit latest/current/effective/pinned distinction; main panel summary, versions, requirements and teach-out. Selecting a revision reads it; history separate. Draft editor visual order: identity and jurisdiction → framework and credits → outcomes and pathways → qualification/approval rules → effective periods, retention and policy → review. Wide: pathway outline left, central editable groups, right criterion inspector/validation summary; narrow: ordered sections with expandable pathway/group cards and full-width criterion editor. Use clear Add pathway, Add group, Add criterion, Edit, Remove, Move up/down controls, stable IDs, keyboard alternatives and explicit required/alternative N of M labels. Structured inputs for allowed evidence, source, age, grade threshold, credit unit/minimum, allocation pool, reuse, prerequisite and substitution. A read-only summary displays logic and dependencies in plain language, thresholds in actual units, missing references and validation by section. Rearranging unsaved draft content is local only; save sends the complete proposed revision via createScheme/reviseScheme, not incremental hidden writes. Do not present a new rule engine or client-side eligibility simulator; source validation is authoritative. Compare any two authorised versions with aligned old/new fields, added/removed/modified indicators and source references. Publish, suspend, retire, restore or teach-out show exact effective dates, affected revision/cohort/allowed acts and impact known to source (unknown coverage explicitly marked), authority/required review and reason; confirm via dedicated source command, never modify published definition. Import supports bounded JSON preview, item errors and explicit commit with per-item receipts. | listSchemes, getScheme, createScheme, reviseScheme, publishScheme, changeSchemeStatus, importRecords, getHistory, getOperation |
+| Authority /authority; /authority/:id | Table/list of issuer/centre, scheme scope, jurisdiction, permitted acts, verification state, effective end and observed/fresh-until dates. Detail shows an accessible ordered parent/child chain with each source or finding reference, interval, restrictions and effect on the requested act. Highlight the specific stale, disputed, revoked or unknown link without implying blanket revocation. A structured record/recheck form selects authorised issuer, centre, revision/act and scope, verified finding and restrictions; visible provenance and confirmation of actual outcome. Show pending/unknown recheck receipt and qualified history. No editable control to manually declare regulatory recognition or extend delegated authority. | listAuthorities, getAuthority, recordAuthority, recheckAuthority, getHistory, getOperation |
+| Cases /cases; /cases/:id | Staff worklist with safe subject reference, pinned scheme/revision, pathway, case state, evidence gaps and authorised due date, filterable by supported scope. Master/detail on wide; detail route elsewhere. Case header distinctly labels eligibility and decision, then tabs/sections Summary, Requirements, Evidence, History. Evidence review uses a paired layout: evidence item title/kind, protected reference, revision, origin, freshness and admission status on left; selected criterion/group, accepted coverage, original/credited amount/unit, grade mapping, pool/reuse and reason on right. A compact coverage matrix maps only authorised evidence links to criterion rows; equivalent stacked evidence/criterion sections on narrow and screen-reader text. Selecting a row opens details without marking it accepted. Reviewer explicitly chooses a finding and assessment outcome, allocations and reason, reviews conflicting/unused claims, confirms assessEvidence; no bulk acceptance or implicit credit assignment. Evaluation button invokes evaluateEligibility, labels result as evaluation not award, expands gaps and qualified reasons and displays freshness/revision. Add evidence from a permitted source or verified attachment, preview reference, confirm; exclude evidence with reason, show conflict if relied upon. Open case uses authorised subject, issuer and scheme revision, mode and pathway preference, prerequisites and confirmation. Migration compares revision and permitted effect on evidence/credit; withdrawal explains possible outstanding external cancellation. | listCases, getCase, getScheme, openCase, addEvidence, assessEvidence, removeEvidence, evaluateEligibility, migrateCase, withdrawCase, compareQualifications, getHistory, getOperation |
+| Decisions /decisions; /decisions/:id | Queue prioritises supported deadline and state, with scheme, status, eligibility certainty and unresolved prerequisites. Independent adjudication layout: case/issuer/revision and proposed decision header; a primary evidence-and-criteria summary, mandate scope and currency, recommendation/reviewer, required procedure and current eligibility, and a separate decision form. Relevant evidence detail, correction history and qualified limitations adjacent; on narrow screens keep decision prerequisites immediately above the form rather than hidden in tabs. Show criteria and expected outcome, gaps, mandatory separation and blocked reason as visible checklist with met/not met/unknown (server facts only). Recommendation and decision distinct buttons; no default award/positive outcome, no bulk award, no checkbox asserting procedure complete. Require explicit outcome and applicable rationale/effective time, reauth/procedure if required; confirmation states material effects and pinned snapshot. Commit shows actual decision reference and effective date, plus separate credential delivery status via its owner when available. Correction, suspension, withdrawal, replacement or reinstatement uses before/after comparison, impact review, reason, authority and effective-time confirmation; preserve original decision timeline. | listCases, getCase, getScheme, recommendAward, decideAward, listAwards, getAward, reviewImpact, changeAwardStatus, getHistory, getOperation; getAuthority only with authority.view for full linked mandate records |
+| Reconciliation /reconciliation | Operations list with source/provider, case ref where permitted, local submission status, last verified source status, receipt, attempts, last observed/deadline/next check and uncertainty; no raw callback payload. Detail shows separate request and verified-source timelines. Submit opens eligible case and minimal disclosed evidence package, issuer/provider and purpose preview; send only with required proof. Verified finding intake and imports require source decision ref/version, subject, issuer/scheme and finding; preview/confirm, list per-record result. Cancel/recheck uses original operation ref and qualified intent, explicitly explains cancellation may remain unconfirmed. No blind retry or operator-editable external award facts. | listExternal, getExternal, listCases, getCase, submitExternal, reconcileExternal, receiveExternalFinding, importRecords, getOperation |
+| Appeals /appeals; /appeals/:id | Queue by permitted status/due date; detail opens with original decision or evidence disposition, challenged version, submitted grounds, deadline/exception and requested remedy. Ordered chronology separates challenge, independent review, qualified external referral and actual corrective decision. Form for permitted subject/representative selects challenged version and grounds, evidence and remedy, reviews deadline and submits; no promise of reversal. Independent reviewer sees side-by-side original finding and reviewed evidence, selects outcome/reason, verifies authority/procedure, previews corrective action or referral and confirms. Show any outstanding corrective decision and distinguish resolution from effective award change. | listAppeals, getAppeal, openAppeal, resolveAppeal, getCase, getAward, getHistory, getOperation |
+| Learner /my-qualifications; /my-qualifications/cases/:id; /my-qualifications/awards/:id | Welcoming but restrained personal workspace with a clear next action, active cases and awarded qualifications in distinct groups. Case card shows qualification title/revision, actual issuer, selected pathway, source-qualified eligibility, confirmed credit in its unit where applicable and next unresolved requirement or pending action. No invented universal completion percentage. Case detail: progress stages (application, evidence review, eligibility, decision, and external result when applicable) labelled by actual lifecycle; distinguish stages that are not applicable, repeated, pending or not yet known. Show pathway alternatives as requirement groups, mandatory criteria and N of M progress with accepted/not met/pending/disputed status; explicit missing evidence and permitted corrective action. Credit progress compares confirmed allocation with the applicable threshold in the same unit when disclosed; otherwise show source totals and caveats, not a bar. Do not show internal reviewer notes or grades/provenance beyond the permitted projection. Support catalogue discovery → selecting scheme/pathway → opening own case → submitting source/evidence references → tracking verified coverage → viewing outcome. Unsuccessful/uncertain outcome explains available actions, deadline and appeal right. Award detail prioritises formal title, real issuer, status, effective date, revision, known recognition scope and appropriate limitation; history timeline when history.view permits, with original and corrective versions distinct. When a current permitted case/award projection has no appeal deadline, say that it is unavailable and offer the permitted appeal query or contextual guidance rather than inventing one. Credential link/status comes from the Credentials owner, not a generated local certificate or an implied credential. Learner can submit/exclude allowable evidence, withdraw where allowed, open/track appeal and request separately authorised export; display no other person's record or staff shortcuts. | listSchemes, getScheme, listCases, getCase, openCase, addEvidence, removeEvidence, withdrawCase, listAwards, getAward, listAppeals, getAppeal, openAppeal, getHistory (separately permitted), exportRecords, getOperation |
+| Reports /reports | Scope and freshness header, bounded filter/group/date controls, measure selection and summary of distinct totals, denominator and suppressed/unknown counts. Visualise status counts or time trend only for comparable measures/time period; show equivalent data table and source limitations, no individual inference from small groups. Export preview identifies projection, exact fields, format, filters, scope, row/size bounds and purpose/reason; separate export permission and qualified evidence prior to disclosure. History link uses owner projection; no direct warehouse queries. | queryReport, exportRecords, getHistory, getOperation |
+| Operations /operations | Bounded tenant-scoped operational worklist with readiness, outbox lag, pending/unknown work, last observation, failure reason and safe recovery guidance; redacted installation status when authorised. Selecting work shows qualified receipt/progress; retry only with appropriate role, reason and current validity. Group source-owned links to Configuration, Audit, Logging and observability separately; do not conflate diagnostic health with a successful award or expose private records. | listWork, retryWork, getOperation |
+
+Attachments in Cases/Learner are available only when the existing Storage and Content Security contracts are selected. Use the documented owner-supplied staged-transfer, byte-integrity and content eligibility workflow to place and qualify bytes; addEvidence receives the resulting scoped source reference, never unverified bytes or an uncontrolled URL. Withdraw local selection on cancellation and use the source owner's authorised stage cleanup if applicable; no second attachment store. Where absent, offer approved reference submission, not a non-functional uploader. Credentials hand-off uses the host-selected Credentials status/sharing destination or its separately authorised public view for the actual award reference; if unavailable, state that credential delivery is unconfirmed/unavailable and retain the Qualification result. No direct credential issue or signing action. Configuration, Audit, Logging, Help, IAM and Workflow controls/destinations invoke their own documented authorised public contracts; no Qualification permission substitutes for the source permission, and linking alone does not add a compulsory runtime dependency.
+
+### 6.4 Accessibility, guidance and internationalisation
+
+Each supplied workspace meets WCAG 2.2 AA and the Presentation Standard screen checklist, including semantic landmarks and heading order, one main region within host composition, explicit accessible names and keyboard operation for every control including pathway ordering, evidence selection, comparisons and confirmation. Use labelled groups and error summaries associated with inputs. Restore predictable focus after disclosure/route changes, announce status asynchronously without stealing focus unless an error requires attention, provide at least 44 × 44 CSS pixel touch targets where practicable, visible focus not obscured by sticky elements, and equivalent accessible text/tables for chart, tree, matrix and timeline relationships. Do not depend on colour, hover, precision drag, motion or wide-screen presentation. No protected case detail in browser storage, title, client telemetry or cross-context cached responses. Respect light, dark, high-contrast and reduced-motion preferences; use theme contrast validation for all states and icons, including disabled and selected controls. Confirm large text, zoom/reflow and locale expansion.
+
+Help is independently contributed in root help/ under ADR-0011, even for headless mode: qualification.catalogue, overview, schemes, authority, cases, decisions, reconciliation, appeals, learner, reports, operations and qualification.integration. Context-aware top-right help entry uses Help resolution; guide covers actions/fields, source provenance, status/uncertainty, credit criteria, pathway groups and alternative rules, authority and independent review, appeal/correction, export, recovery and safe errors. Add contextual anchors for scheme pathway editor, descriptive versus qualified comparison, progress and credit interpretation, evidence allocation and review, award confirmation, external uncertainty, award history and credential hand-off. Restricted administrative guidance only visible with appropriate permission, never public bundles. Core labels, field instructions, limitations, errors and next-action guidance remain available without optional Help UI. Stable topic IDs and en-GB initial content, release-compatible variants and host-approved fallbacks; public integration docs cover all ports, settings, roles, operations, errors, limits, examples and unavailable modes via root CONTRACT.md.
+
+Root i18n/ contributes qualification namespace: qualification.screen.<screen>.<stable field/control/state identifier> for every screen field, action, navigation and state; qualification.status.<enum> for all §2 states; qualification.error.<suffix> for §3.3; qualification.notice.<event> for notice triggers; qualification.validation.<field> for validation guidance. Include progress, alternative group counts, units, comparison limitations, time/source freshness, action/confirmation and receipt labels, accessible names, live-status and history labels; distinguish unknown/withheld/not-applicable from zero. Initial complete en-GB catalogue, no untranslated keys in production; approved host overrides validated for parameter/plural consistency. Parameters limited to safe localised count, date/time, approved status, field labels and authorised title separately rendered as text; error-normalisation parameters constrained by contract. BCP 47 negotiation user/host locale → supported base → en-GB, CLDR/ECMA-402 numbers, date/time, plural, sort and direction. Scheme content translations are versioned owner-approved variants with canonical source language, no machine translation of decision or mandate as authoritative. Localisation optional translation workflow; no translation alters rules, source grades, qualification meaning or legal effect.
+
+## Headless surface
+
+### 3.2 Headless contributions and work
+
+Server-only typed interfaces (no HTTP): register qualification permission, policy definitions, settings, diagnostics, audit definitions, event/outbox, discovery/report, messages and help through designated composition; getReadiness returns redacted readiness and selected feature availability; runDueWork(scope, occurrenceId, cursor) invokes §2.5 bounded handlers using workload authority; acceptSourceChange(envelope) verifies sender/signature/provenance and scope, deduplicates and queues impact or fresh source query; readDisclosureProjection and applyRetentionInstruction consume qualified Privacy/Legal instructions with workload authority and retain disposition; query source projections through queryReport and getScheme/getAward with scoped consumer authority. Formal award consumer verifies source revision, issuer and outcome via getAward; Credentials remains owner of its issuance. No HTTP endpoint for private relay, provider health probe or source event consumer. No user-callable task credential. Workload may reconcile verified findings, not exercise high-impact human decision authority.
+
+Event names and triggers (version 1, qualification. prefix): revisionPublished (publication), recognitionChanged (assertion committed), teachOutChanged (scheme status/teach-out), caseChanged (case revision), evidenceChanged (admission or review), eligibilityEvaluated (evaluation), awardDecisionRecorded (final decision), awardCorrected (correction), awardStatusChanged (status), appealResolved (appeal result), externalStatusChanged (source result or submission state), impactReviewRequired (affected source change). Envelope eventId, type, schemaVersion, aggregateRef/revision/sequence, scope, correlation, recorded/effective times, status and minimal opaque source ref; no raw evidence, grade, name or private reason. Outbox at-least-once, per-resource sequence, consumers deduplicate eventId and reconcile gaps from source; authorised replay, bounded retry, retained until confirmed handoff and applicable retention. Subscriptions to source result corrections, recognition/authority and privacy/hold changes only via approved public source events or qualified input; current source query before effect, repeated/out-of-order events do not duplicate effect. Notification requests for award/appeal disposition, evidence gap and approaching authority/teach-out/appeal deadlines through Notifications; delivery status separate, no sensitive fields in message. No mandatory notification for optional mode absent unless binding law requires delivery evidence.
+
+```ts
+export type EventType = 'revisionPublished'|'recognitionChanged'|'teachOutChanged'|'caseChanged'|
+ 'evidenceChanged'|'eligibilityEvaluated'|'awardDecisionRecorded'|'awardCorrected'|
+ 'awardStatusChanged'|'appealResolved'|'externalStatusChanged'|'impactReviewRequired'
+export type QualificationEvent = {eventId:Id;type:`qualification.${EventType}`;schemaVersion:1;
+ aggregateRef:Ref;revision:Revision;sequence:number;scope:Scope;correlationId:Id;
+ recordedAt:Instant;effectiveAt:Instant;status:string;sourceRef?:Ref}
+export type SourceChange = {source:Ref;eventId:Id;schemaVersion:1;type:string;sequence:number;
+ observedAt:Instant;scope:Scope;correlationId:Id}
+export type WorkResult = {processed:number;held:number;failed:number;remaining:boolean;cursor?:string}
+export type Disclosure = {ref:Ref;revision:Revision;fieldValues:Readonly<Record<string,string|number|boolean|null|Ref>>;
+ purpose:string;authority:Ref;expiresAt:Instant}
+export type Disposition = {ref:Ref;status:'retained'|'restricted'|'held'|'disposed'|'partial'|'unknown';
+ observedAt:Instant;limitations:readonly string[]}
+export interface QualificationContributions {
+ contractVersion:1
+ permissions:readonly {id:string;risk:'low'|'medium'|'high'|'critical';action:string}[]
+ settings:readonly {key:string;defaultValue:string|number;scope:'installation'|'tenant'|'installation/tenant';min?:number;max?:number}[]
+ policyDefinitions:readonly {id:string;version:1;operations:readonly string[]}[]
+ errors:readonly {code:Failure['code'];messageKey:Failure['messageKey']}[]
+ auditCodes:readonly string[];diagnosticCodes:readonly string[];eventTypes:readonly QualificationEvent['type'][]
+ tasks:readonly {name:string;every:string;run:(c:Context,q:{scope:Scope;occurrenceId:Id;cursor?:string})=>Promise<WorkResult>}[]
+ discovery:{list:QualificationService['listSchemes'];get:QualificationService['getScheme']}
+ report:{query:QualificationService['queryReport']}
+ help:{namespace:'qualification';directory:'help/'}
+ messages:{namespace:'qualification';directory:'i18n/';defaultLocale:'en-GB'}
+}
+```
+
+The owner supplies native contribution declarations for designated provider registration. No user-callable workload or private relay route, no scheduler or callback exercising human authority. All domain functions and permission enforcement remain available without GUI.
+
+## You will hit this
+
+### 2.5 Durability, time and operations
+
+Transactions commit source revision, receipt, audit capture intent and outbox together. Serialise competing decisions on the aggregate; validate unique award, expected revision and mandate/policy freshness at commit. Retry identical request returns original receipt only after current disclosure authority; same key with different payload conflicts. Use durable lifetime deduplication for final decisions and external requests; other keys retained at least 30 days or longer applicable retry window. No distributed atomicity. Backup/restore preserves decisions, history and keys; fence writers on recovery; reconcile outgoing events, mandatory evidence and external requests before reopening affected commands. Apply source retention and holds (§4); archive immutable decisions and retain attributable proof or lawfully minimised tombstones; hard delete only when no required record or hold remains and authorised retention instruction permits it. Migrations preserve historic rule, effective time and event identity; reject incompatible schema rather than initialise over existing data.
+
+Clock supplies ordinary UTC readings, not confidence; separately qualified Infrastructure UTC assurance is mandatory for consequential effects. Store millisecond precision, interpret jurisdiction calendar/deadlines with explicit IANA zone/calendar and approved DST ambiguity rules. Never use client clock for mandate freshness, decision or expiry; unknown time blocks consequential transitions, labelled historical reads may continue. Scheduler invokes bounded due-work handlers: every five minutes recheck deadlines, expired proof and pending external reconciliation; hourly reconcile outbox and audit receipts; daily review retention/teach-out. Trigger on relevant source changes as they arrive; scheduled jobs catch up after outage. Lease by scope and job; no overlapping same work item, checkpoint, bounded batch of 100, no indefinite lock, cancellation before commit only. Retry transient work with exponential 1 min to 1 hour, six consecutive attempts then operator intervention; missed triggers replay by durable cursor. Expired permission/proof never renews through retry. Manual reconcile available; source work status and delivery receipt remain separate.
+
+Operational target on accepted reference PostgreSQL, 100 concurrent callers, 100,000 cases, 10,000 schemes, 1 million evidence references per tenant: p95 native paged reads ≤500 ms, local eligibility ≤2 s with 200 criteria/500 evidence references, local non-provider commit ≤1 s excluding externally mandated procedure; sustain 20 read and 5 command requests/s tenant for 15 minutes without cross-tenant starvation. Provider calls deadline 10 s, local requests deadline 5 s, no unbounded scans. Lists 25 default/100 max; evidence max 500/case; import 100 records/1 MiB per request, export 10,000 records/10 MiB per snapshot, bounded per tenant concurrent jobs 2 and 10 concurrent writes, 120 reads/min/user and 30 mutations/min/user (host may lower). Reject above capacity explicitly, retry with backoff; split/retry exports without silent truncation. RPO ≤15 min accidental loss and RTO ≤4 h under agreed operator protection profile; never report recovery prematurely or treat lost acknowledged award as not committed. Scale read/load and workers independently only with firm tenant budgets and transaction fencing.
+
+The existing AwardV1 status active includes a confirmed effective reinstatement; a correction preserves predecessor. Refusal or referral is a distinct decision, not an active award. Unknown response fields ignored; unknown enums fail safe. No removed or changed existing public signature without coordinated major migration. Preserve source identifiers, revisions, event IDs and historic decision semantics across upgrades. Changing presentation does not change domain behaviour.
+
+### Independent substitutes and verification
+
+```ts
+export function createQualificationSubstitute<E>(o:{environment:'test';providers:QualificationProviders<E>;
+ modes?:Modes;seed?:readonly {ref:Ref;value:unknown}[]}):Promise<QualificationRuntime>
+```
+
+Owner-supplied substitute only in isolated test configuration; never an operational fallback. Reproduce exact service/HTTP results, authorisation and concealment, scope, source failure, disclosure, credit allocation and lifecycle, duplicate/conflicting command handling, revision and independent decision authority, qualified effective time, event sequence and operation uncertainty. Test fixtures cannot grant production permission. Verify every operation and applicable route with success, invalid input, denied/concealed, stale and unavailability cases. Exercise source corrections without auto-revocation, concurrent final awards, credit reuse, outbox commit ordering, external uncertainty, appeals, legal holds, recovery and access revocation. Independently consume from this contract, verify real scoped PostgreSQL DB-01, actual providers and UTC assurance, stated capacity and recovery limits, accessible optional presentation and complete composition within 50 lines. Fixture acceptance is not real-provider evidence. Actual official authority, jurisdiction, legal and recognition requirements require qualified evidence.
+
+### Provider publication and operational acceptance
+
+The conceptual source relationships are reconciled in [Architecture PR #265](https://github.com/nuxt-layers/architecture/pull/265), including Training competency, Course learning outcomes, Enrolment standing, Party reference, Verification awarding mandate and claim, Theme Manager and Infrastructure UTC assurance. Existing published facets remain unchanged. The target projections above are independently implementable and mockable; the owning repositories must publish their actual compatible facets before production activation. The declarations distinguish published from target-only provider bindings. Verify actual provider publication, integration, permission and scope enforcement, time quality and operational readiness in the subsequent implementation and acceptance phase. No production implementation, test result or operational compatibility is claimed.
