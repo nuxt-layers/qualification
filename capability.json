@@ -39,7 +39,7 @@
         "caller-resolution",
         "access-decision-port"
       ],
-      "purpose": "ScopedIAM.resolveScopedCaller/decideScoped; legacy suite target reconciliation pending"
+      "purpose": "ScopedIAM scoped caller and decision, exact resource/purpose/assurance"
     },
     {
       "capability": "Clock",
@@ -87,7 +87,7 @@
       "interfaces": [
         "diagnostic-intake"
       ],
-      "purpose": "producer diagnostic-intake/receipt facet; broader target incomplete"
+      "purpose": "Published diagnostic producer/receipt facet"
     },
     {
       "capability": "MessageQueue",
@@ -138,13 +138,14 @@
     },
     {
       "capability": "Verification",
-      "contractVersion": "^1",
+      "contractVersion": null,
       "optional": false,
       "interfaces": [
         "qualified-finding",
         "issuer-trust"
       ],
-      "purpose": "VerificationCredentialsV1.Service limited to its actual scope and purpose; broader mandate assertion pending"
+      "purpose": "Reconciled Qualification mandate and claim target; owner publication pending",
+      "contractStatus": "unpublished"
     },
     {
       "capability": "Workflow",
@@ -157,12 +158,13 @@
     },
     {
       "capability": "Party",
-      "contractVersion": "^1",
+      "contractVersion": null,
       "optional": true,
       "interfaces": [
         "party-reference"
       ],
-      "purpose": "Subscription-facing reference facet; Qualification scope reconciliation pending"
+      "purpose": "Reconciled protected party-reference target; owner publication pending",
+      "contractStatus": "unpublished"
     },
     {
       "capability": "AssessmentService",
@@ -180,7 +182,7 @@
       "interfaces": [
         "completion-decision"
       ],
-      "purpose": "TrainingCompletionV1.Service compatibility 1 published; competency-finding unpublished"
+      "purpose": "Published TrainingCompletionV1 compatibility 1"
     },
     {
       "capability": "Training",
@@ -190,7 +192,7 @@
       "interfaces": [
         "competency-finding"
       ],
-      "purpose": "TrainingCompletionV1.Service compatibility 1 published; competency-finding unpublished"
+      "purpose": "Reconciled competency-finding target; owner publication pending"
     },
     {
       "capability": "Course",
@@ -200,7 +202,7 @@
       "interfaces": [
         "learning-outcomes"
       ],
-      "purpose": "Booking offering facet does not publish learning-outcomes projection"
+      "purpose": "Reconciled learning-outcomes target; owner publication pending"
     },
     {
       "capability": "Enrolment",
@@ -210,7 +212,7 @@
       "interfaces": [
         "enrolment-status"
       ],
-      "purpose": "UUID dependency facet only; enrolment-status unpublished"
+      "purpose": "Reconciled enrolment-status target; owner publication pending"
     },
     {
       "capability": "IntegrationsService",
@@ -258,7 +260,7 @@
       "interfaces": [
         "effective-theme"
       ],
-      "purpose": "legacy effective theme surface; target compatibility identifier not established"
+      "purpose": "Reconciled effective-theme runtime target compatibility 1; owner publication pending"
     },
     {
       "capability": "UI",

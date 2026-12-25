@@ -48,7 +48,7 @@ Normative. Links follow the latest accepted revision on each default branch; no 
 
 ## Related artefacts
 
-Normative only for accepted compatible owner contracts and their selected scope. Published target facets are interface proposals, not operational evidence. When a required facet is absent or narrower, use the relevant conceptual record to establish intent and reconcile with the owner before binding.
+Normative only for accepted compatible owner contracts and their selected scope. Published target facets are interface proposals, not operational evidence. The reconciled provider conceptual records in [Architecture PR #265](https://github.com/nuxt-layers/architecture/pull/265) establish target projections where an owner facet is absent or narrower; actual compatible owner publication and conformance are production activation gates.
 
 | Provider | Public contract | Conceptual design |
 |---|---|---|

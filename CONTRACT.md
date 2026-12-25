@@ -29,6 +29,7 @@ One composition call; no private paths, consumer stores, relays, validators or b
 import {composeQualification} from '@nuxt-layers/qualification'
 const qualification = await composeQualification({
   database: host.qualificationDatabase,
+  utcAssurance: host.utcAssurance,
   providers: host.qualificationProviders,
   modes: {http: true, presentation: false}
 })
@@ -67,28 +68,29 @@ export interface QualificationProviders<E> {
   'resolveScopeEffective'|'resolveQualifiedScopeSnapshot'|'getConfigurationResources'>>
  errorNormalisation:ProviderSelection<Pick<typeof import('@nuxt-layers/error-normalisation'),'normaliseError'>>
  audit:ProviderSelection<Pick<ReturnType<typeof import('@nuxt-layers/audit').createAudit<E>>,'submit'|'reconcileReceipt'>>
- logging:ProviderSelection<unknown>
+ logging:ProviderSelection<LoggingIntake>
  messageQueue:ProviderSelection<import('@nuxt-layers/message-queue/server').MqService<E>>
  scheduler:ProviderSelection<import('@nuxt-layers/scheduler').SchedulerService>
  policy:ProviderSelection<import('@nuxt-layers/policy').PolicyService<E>>
  legalCompliance:ProviderSelection<ReturnType<typeof import('@nuxt-layers/legal-compliance').createLegalCompliance<E>>>
  privacy:ProviderSelection<import('@nuxt-layers/privacy').PrivacyService<E>>
- verification:ProviderSelection<import('@nuxt-layers/verification').VerificationCredentialsV1.Service>
+ verification:ProviderSelection<VerificationQualificationPort>
  workflow?:ProviderSelection<import('@nuxt-layers/workflow').WorkflowService<E>>
- party?:ProviderSelection<unknown>
- assessment?:ProviderSelection<ReturnType<typeof import('@nuxt-layers/assessment').createAssessment>>
+ party?:ProviderSelection<PartyReferencePort>
+ assessment?:ProviderSelection<Awaited<ReturnType<typeof import('@nuxt-layers/assessment').createAssessment>>>
  training?:ProviderSelection<import('@nuxt-layers/training').TrainingCompletionV1.Service>
- course?:ProviderSelection<unknown>
- enrolment?:ProviderSelection<unknown>
+ trainingCompetency?:ProviderSelection<TrainingCompetencyPort>
+ course?:ProviderSelection<CourseOutcomePort>
+ enrolment?:ProviderSelection<EnrolmentStatusPort>
  integrations?:ProviderSelection<import('@nuxt-layers/integrations/contracts').IntegrationsService>
  storage?:ProviderSelection<import('@nuxt-layers/storage').StorageService>
  contentSecurity?:ProviderSelection<import('@nuxt-layers/content-security/core').ContentSecurityService>
  notifications?:ProviderSelection<Awaited<ReturnType<typeof import('@nuxt-layers/notifications').composeNotifications<E>>>>
- themeManager?:ProviderSelection<unknown>
- ui?:ProviderSelection<unknown>
+ themeManager?:PresentationProviderSelection
+ ui?:PresentationProviderSelection
  observability?:ProviderSelection<Awaited<ReturnType<typeof import('@nuxt-layers/observability/server').composeObservability>>>
 }
-export type CompositionOptions<E> = {database:Database;providers:QualificationProviders<E>;modes?:Modes}
+export type CompositionOptions<E> = {database:Database;utcAssurance:UtcAssurancePort;providers:QualificationProviders<E>;modes?:Modes}
 export type Readiness = {state:'ready'|'degraded'|'unavailable'|'unknown';
  modes:Readonly<Record<string,'ready'|'degraded'|'unavailable'|'unknown'>>;
  observedAt?:Instant;reasons:readonly Failure['code'][]}
@@ -106,33 +108,33 @@ export interface QualificationRuntime {
 export function composeQualification<E>(options:CompositionOptions<E>):Promise<QualificationRuntime>
 ```
 
-The provider table declares consumed owner interfaces, not new provider API names. An unknown service type is an explicitly unresolved Qualification binding, not authority to accept arbitrary implementation or callbacks. Use only owner-published compatible handles; Qualification maps provider shapes losslessly inside its own boundary. Where a published facet is limited to another consumer, seek confirmation rather than extending its scope unilaterally. Unsupported or unqualified binding refuses the affected mode; mandatory absence cannot be hidden.
+The provider table declares consumed owner interfaces. Owner-published compatible handles are used where available; reconciled conceptual target projections below define independent implementation and mock behaviour for not-yet-published owner facets. Unsupported or unqualified bindings refuse the affected mode; mandatory absence cannot be hidden.
 
 | Provider | Compatibility | Interface IDs | Published binding / reconciliation |
 |---|---|---|---|
-| IAMIntegration (iam-integration) | 1 | caller-resolution, access-decision-port | ScopedIAM.resolveScopedCaller/decideScoped; legacy suite target reconciliation pending |
+| IAMIntegration (iam-integration) | 1 | caller-resolution, access-decision-port | ScopedIAM.resolveScopedCaller/decideScoped; exact scoped resource, purpose, permission and assurance |
 | Clock (clock) | 1 | current-time, temporal-arithmetic, time-zone-interpretation | ClockInstance.now/read/add/compare and explicit temporal/zone methods; separately qualified UTC required |
 | Configuration (configuration) | 2 | effective-settings, setting-declaration | resolveScopeEffective, resolveQualifiedScopeSnapshot, setting declarations |
 | ErrorNormalisation (error-normalisation) | 1 | normalise-error | normaliseError |
 | Audit (audit) | 1 | evidence-intake | submit, reconcileReceipt; source assertion catalogue |
-| Logging (logging) | 1 | diagnostic-intake | producer diagnostic-intake/receipt facet; broader target incomplete |
+| Logging (logging) | 1 | diagnostic-intake | LoggingIntake; published diagnostic producer and receipt facet |
 | MessageQueue (message-queue) | 1 | message-handoff | MqService.handoff, owner claim and custody receipt |
 | Scheduler (scheduler) | 1 | schedule-registration | SchedulerService.registerContribution, bounded source handlers |
 | Policy (policy) | 1 | policy-evaluation | PolicyService.evaluatePolicy, qualifyEvaluation |
 | LegalCompliance (legal-compliance) | 1 | qualified-constraint, hold-instruction | qualified constraint and hold query |
 | Privacy (privacy) | 1 | disclosure-constraint, retention-coordination | PrivacyService disclosure and retention coordination |
-| Verification (verification) | 1 | qualified-finding, issuer-trust | VerificationCredentialsV1.Service limited to its actual scope and purpose; broader mandate assertion pending |
+| Verification (verification) | target 1; unpublished for Qualification | qualified-finding, issuer-trust | VerificationQualificationPort; reconciled mandate and claim target; provider publication pending |
 | Workflow (workflow) | 1 | procedure-requirement-evidence | WorkflowService.getOutcome, exact source/procedure binding |
-| Party (party) | 1 | party-reference | Subscription-facing reference facet; Qualification scope reconciliation pending |
+| Party (party) | target 1; unpublished for Qualification | party-reference | PartyReferencePort; reconciled protected source projection; provider publication pending |
 | AssessmentService (assessment) | 1 | assessment-results | final moderated result source projection; Credentials facet cannot replace full evidence |
-| Training (training) | unpublished for required facet | competency-finding, completion-decision | TrainingCompletionV1.Service compatibility 1 published; competency-finding unpublished |
-| Course (course) | unpublished for required facet | learning-outcomes | Booking offering facet does not publish learning-outcomes projection |
-| Enrolment (enrolment) | unpublished for required facet | enrolment-status | UUID dependency facet only; enrolment-status unpublished |
+| Training (training) | unpublished for required facet | competency-finding, completion-decision | TrainingCompletionV1.Service (published 1) and TrainingCompetencyPort (reconciled target) |
+| Course (course) | unpublished for required facet | learning-outcomes | CourseOutcomePort; reconciled owner projection of getRevision |
+| Enrolment (enrolment) | unpublished for required facet | enrolment-status | EnrolmentStatusPort; reconciled owner projection of getEnrolment |
 | IntegrationsService (integrations) | 1 | provider-operation, callback-intake | IntegrationsService provider-operation/callback-intake/reconciliation |
 | Storage (storage) | 2 | staged-transfer, byte-integrity | StorageService staged-transfer and byte-integrity |
 | ContentSecurity (content-security) | 1 | eligibility | ContentSecurityService eligibility for exact evidence revision/use |
 | Notifications (notifications) | 1 | notice-intake | Notifications.submitNotice; qualified receipt |
-| ThemeManager (theme-manager) | unpublished for required facet | effective-theme | legacy effective theme surface; target compatibility identifier not established |
+| ThemeManager (theme-manager) | unpublished for required facet | effective-theme | selected effective-theme runtime, target compatibility 1; owner publication pending |
 | UI (ui) | 1 | interaction-primitives | shared interaction primitives |
 | Observability (observability) | 1 | signal-intake | qualified recorder signal-intake |
 
@@ -163,9 +165,111 @@ The provider table declares consumed owner interfaces, not new provider API name
 | Search, Reporting, Help, Localisation | source-registration/report-source/help-resource-contribution/translation-handoff via host | optional contributions, not synchronous core requirements | source-owned projections, help and messages; no protected data leakage; native query and essential help still work; translation workflow optional |
 | Publisher, Federation | qualified catalogue publication / explicit scoped exchange | optional source-owned consumer | no direct dependency; explicit approved revisions, no automatic federation trust |
 
-Persistence mandatory: provider-neutral transactional relational storage with scoped migration/runtime/diagnostic identities, schema qualification, integrity and outbox; host supplies resources from catalogue. Reference development application-postgresql (PostgreSQL 18), DB-01 owner-level integration, DB-SEARCH-01 only selected infrastructure search extension use (not required for native bounded filters). No direct Temporal, object-store, SMTP, ontology, cache or search server dependency; their owners supply capabilities as applicable. UTC-01 belongs Infrastructure, trusted time via Clock, WF-01/02 Workflow and Infrastructure, ST-01/02 Storage/Infrastructure when attachments used, APP-02/03/04 host/owners. Actual environment's catalogue and readiness gates apply; uncatalogued environment cannot be assumed ready. No credential provisioning or fallback to memory. Startup checks schema/migrations, provider compatibility, tenant access, policy/setting revisions, clock, mandatory evidence and configured feature readiness; selectively refuse affected operations. Recovery fences writers, checks snapshots/outbox, reconciles unknown work; shutdown stops admission, drains bounded in-flight work, checkpoints and releases resources. Expose safe health/readiness, data lag and affected mode; separate provider availability from business outcome. Keep compatible contract versions, additive optional fields, reject unsupported major versions; preserve historic policy/grade/credit semantics and source/event IDs on migrations. No actual distributed operational readiness claim.
+Persistence mandatory: provider-neutral transactional relational storage with scoped migration/runtime/diagnostic identities, schema qualification, integrity and outbox; host supplies resources from catalogue. Reference development application-postgresql (PostgreSQL 18), DB-01 owner-level integration, DB-SEARCH-01 only selected infrastructure search extension use (not required for native bounded filters). No direct Temporal, object-store, SMTP, ontology, cache or search server dependency; their owners supply capabilities as applicable. UTC-01 belongs Infrastructure; separate qualified resource and ordinary Clock reading, WF-01/02 Workflow and Infrastructure, ST-01/02 Storage/Infrastructure when attachments used, APP-02/03/04 host/owners. Actual environment's catalogue and readiness gates apply; uncatalogued environment cannot be assumed ready. No credential provisioning or fallback to memory. Startup checks schema/migrations, provider compatibility, tenant access, policy/setting revisions, clock, mandatory evidence and configured feature readiness; selectively refuse affected operations. Recovery fences writers, checks snapshots/outbox, reconciles unknown work; shutdown stops admission, drains bounded in-flight work, checkpoints and releases resources. Expose safe health/readiness, data lag and affected mode; separate provider availability from business outcome. Keep compatible contract versions, additive optional fields, reject unsupported major versions; preserve historic policy/grade/credit semantics and source/event IDs on migrations. No actual distributed operational readiness claim.
 
-Clock compatibility 1 version 1.3 distinguishes ordinary reading from verified time assurance. Infrastructure UTC-01 supplies protected qualified observation. Qualification requires positive qualified time through the approved Clock/environment binding, never assumes system time is trusted. Reconcile the design statement that Clock supplies confidence with the current provider contract before live activation; until then fail time-untrusted. No changed Clock signature or new direct infrastructure service. Pool is host-owned and not closed by the capability. No dependency on Credentials or other outbound consumers; source owner projections are registered through host composition with no reverse runtime import.
+Clock compatibility 1 version 1.3 distinguishes ordinary reading from verified UTC assurance. Infrastructure UTC-01 supplies the protected observation separately; fail time-untrusted unless the host's qualified projection is current and applicable. No changed Clock signature or direct provisioning. Pool is host-owned and not closed by the capability. No dependency on Credentials or other outbound consumers; source owner projections are registered through host composition with no reverse runtime import.
+
+### Qualified source and infrastructure bindings
+
+These target structural contracts define owner-supplied projections, not new Qualification-owned adapters or presently released exports. The corresponding owner conceptual records are normative for their scope; each owner implements its own projection, and the host selects it declaratively. Existing provider facets remain unchanged.
+
+```ts
+export type SourceScope = Readonly<{installationId:Id;tenantId?:Id;ownerGroupId?:Id}>
+export type SourceRevision = string|number
+export type SourceRef = Readonly<{owner:string;type:string;id:Id;scope:SourceScope;revision?:SourceRevision}>
+export type SourceContext = Readonly<{scope:SourceScope;actor:SourceRef;purpose:string;correlationId:Id}>
+export type SourceRead<T> =
+ | {state:'complete';value:T;scope:SourceScope;observedAt:Instant;asOf:Instant;freshUntil:Instant;revision:SourceRevision}
+ | {state:'partial'|'stale';value?:T;scope:SourceScope;observedAt:Instant;asOf:Instant;limitations:readonly string[]}
+ | {state:'concealed'|'denied'|'unavailable'|'unknown';code:string;correlationId:Id}
+export type UtcAssuranceProjection = {status:'qualified'|'degraded'|'unknown';installationId:Id;
+ observedAt:Instant;validUntil:Instant;reference:string}
+export interface UtcAssurancePort {
+ read(installationId:Id):Promise<UtcAssuranceProjection>
+}
+export type CompetencyQuery = {finding:SourceRef;subject:SourceRef;standardRevision:SourceRef;
+ courseRevision?:SourceRef;outcome?:SourceRef;asOf?:Instant}
+export type CompetencyFinding = {finding:SourceRef;subject:SourceRef;standardRevision:SourceRef;
+ status:'not-evaluated'|'pending'|'achieved'|'not-demonstrated'|'inconclusive'|'reviewed'|'superseded';
+ evaluator:SourceRef;evidence:readonly SourceRef[];ruleRevision:SourceRef;courseRevision?:SourceRef;
+ outcome?:SourceRef;current:boolean;review:'none'|'pending'|'resolved'}
+export interface TrainingCompetencyPort {
+ getCompetencyFinding(c:SourceContext,q:CompetencyQuery):Promise<SourceRead<CompetencyFinding>>
+}
+export type CourseOutcomesQuery = {courseRevision:SourceRef;locale?:string;asOf?:Instant}
+export type CourseOutcomes = {courseRevision:SourceRef;publication:'draft'|'published'|'retired'|'withdrawn';
+ restricted:boolean;outcomes:readonly {id:Id;code:string;statement:string;required:boolean;
+ criterionIds:readonly Id[];taxonomyRefs:readonly SourceRef[]}[]}
+export interface CourseOutcomePort {
+ getLearningOutcomes(c:SourceContext,q:CourseOutcomesQuery):Promise<SourceRead<CourseOutcomes>>
+}
+export type EnrolmentStatusQuery = {enrolment:SourceRef;learner:SourceRef;offering:SourceRef;cohort:SourceRef;asOf?:Instant}
+export type EnrolmentStanding = {enrolment:SourceRef;learner:SourceRef;offering:SourceRef;cohort:SourceRef;
+ standing:'scheduled'|'active'|'suspended'|'deferred'|'transfer-pending'|'withdrawn'|'closed'|'cancelled';
+ effectiveAt:Instant;effectiveUntil?:Instant;current:boolean}
+export interface EnrolmentStatusPort {
+ getEnrolmentStatus(c:SourceContext,q:EnrolmentStatusQuery):Promise<SourceRead<EnrolmentStanding>>
+}
+export type PartyReferenceQuery = {party:SourceRef;asOf?:Instant}
+export type PartyReference = {party:SourceRef;kind:'person'|'organisation';standing:string;
+ current:boolean;qualifiedValues:readonly SourceRef[]}
+export interface PartyReferencePort {
+ getPartyReference(c:SourceContext,q:PartyReferenceQuery):Promise<SourceRead<PartyReference>>
+}
+export type MandateQuery = {issuer:SourceRef;schemeRevision:SourceRef;centre?:SourceRef;cohort?:SourceRef;
+ jurisdiction:string;act:string;mandate:SourceRef;delegationChain:readonly SourceRef[];asOf:Instant}
+export type MandateLink = {mandate:SourceRef;delegator:SourceRef;delegate:SourceRef;schemeRevision:SourceRef;
+ centre?:SourceRef;cohort?:SourceRef;jurisdiction:string;permittedActs:readonly string[];
+ effectiveAt:Instant;validUntil:Instant;finding:SourceRef}
+export type FindingDetermination = 'sufficient'|'insufficient'|'rejected'|'indeterminate'
+export type FindingBasis = {finding:SourceRef;determination:FindingDetermination;policyRevision:SourceRef;
+ evidence:readonly SourceRef[];checkedAt:Instant;effectiveAt:Instant;validUntil:Instant;limitations:readonly string[]}
+export type MandateFinding = FindingBasis & {binding:MandateQuery;authorities:readonly SourceRef[];chain:readonly MandateLink[]}
+export type QualificationClaimQuery = {evidence:SourceRef;claim:SourceRef;subject:SourceRef;issuer:SourceRef;
+ intendedUse:string;audience:SourceRef;assuranceProfile:SourceRef;asOf?:Instant}
+export type QualificationClaimFinding = FindingBasis & {binding:QualificationClaimQuery}
+export type SourceEvaluation<T> = SourceRead<T>|{state:'pending';finding:SourceRef;correlationId:Id}
+export interface VerificationQualificationPort {
+ evaluateAwardingMandate(c:SourceContext,q:MandateQuery,m:{idempotencyKey:Id}):Promise<SourceEvaluation<MandateFinding>>
+ getAwardingMandateFinding(c:SourceContext,q:MandateQuery & {finding:SourceRef}):Promise<SourceRead<MandateFinding>>
+ verifyQualificationClaim(c:SourceContext,q:QualificationClaimQuery,m:{idempotencyKey:Id}):Promise<SourceEvaluation<QualificationClaimFinding>>
+ getQualificationClaimFinding(c:SourceContext,q:QualificationClaimQuery & {finding:SourceRef}):Promise<SourceRead<QualificationClaimFinding>>
+}
+export type PresentationProviderSelection = {contractVersion:1;selectionRef:Ref}
+export type DiagnosticPolicyReference = {id:string;revision:string}
+export type DiagnosticInput = {version:1;eventId:string;code:string;definitionVersion?:number;
+ severity:'debug'|'info'|'warn'|'error'|'fatal';occurrenceTime:Instant;
+ occurrenceTimeEvidence?:{quality:'verified'|'degraded'|'unknown';provenance:'source'|'host'|'external';sourceRef?:string;qualificationRef?:string};
+ context:{operation:string;processId?:string;executionId?:string;actorKind?:string;actorRef?:string};
+ references?:readonly {ownerArtefact:string;resourceType:string;resourceId:string;relation:'subject'|'related'|'cause'}[];
+ correlationId?:string;causationId?:string;traceId?:string;spanId?:string;category:string;classification:string;purpose:string;
+ retention:DiagnosticPolicyReference & {expiresAt:Instant};
+ disclosure:DiagnosticPolicyReference & {destinationIds:readonly string[]};preservation:DiagnosticPolicyReference;
+ attributes?:Readonly<Record<string,number|boolean|string>>}
+export type DiagnosticReceipt = {status:'pending'|'filtered'|'accepted'|'rejected'|'throttled'|'unavailable'|'uncertain';
+ durability:'unconfirmed'|'committed';eventId:string;recordId?:string;code?:string;observedAt?:Instant;
+ acceptedAt?:Instant;handoff:string;retry?:'no'|'conditional'}
+export interface LoggingIntake {
+ submit(input:DiagnosticInput):DiagnosticReceipt
+ submitDurable(input:DiagnosticInput):Promise<DiagnosticReceipt>
+ getReceipt(eventId:string):Promise<DiagnosticReceipt>
+}
+```
+
+SourceContext is an authenticated, server-side bound projection of the selected IAM caller; it is not an assertion submitted by a client. Owner access decisions independently check purpose, subject, scope, fields and exact resource; installation/tenant boundaries and sharing grants apply. SourceScope expresses actual source ownership, not a new IAM scope model. Preserve opaque source revisions and actual scope in Qualification-owned source evidence. No fabricated group or conversion to numeric revision; the existing AwardV1 facet remains unchanged and only returns representable authorised references. SourceRead complete is reliance-eligible only while fresh, current, exact and otherwise qualified; historical complete never substitutes for current. Other states block the affected positive inference; conceal non-disclosable identity and retry only safe transient operations. Source changes deduplicate on owner identity/revision, invalidate reliance and requery without creating duplicate decisions. Pending verification repeats the same idempotency key or reads its finding, never creates a second evaluation. Qualification remains the decision owner.
+
+- **Training:** use the existing completion-decision facet for current final accepted completion and the competency port for independently qualified achieved findings with no unresolved review; neither proves the other. An incomplete source prevents a required criterion being met.
+- **Course:** use exact revision of the published unrestricted curriculum and its outcome IDs/criteria; retired, withdrawn, historical or restricted definitions cannot silently qualify a current pathway. No achievement inference.
+- **Enrolment:** standing.read or authorised standing.read.self plus sharing grant. Match learner, offering, cohort and revision; unknown is not a standing and standing is not completion.
+- **Party:** getPartyReference projects the native party reference, not private profile details; use native representation evidence separately if required, never infer authority or access.
+- **Verification:** each authority, chain link and required ratification is independently qualified; exact scheme revision, acts, jurisdiction, centre/cohort, effective dates and proof must cover the requested decision. Reject stale/revoked/disputed/partial or mismatched scope; no award or IAM authorisation by Verification. Claim findings bind exact evidence, issuer, subject, purpose and assurance; must be sufficient and current.
+- **Assessment:** native getResult/getResultHistory; match candidate/attempt/instrument/version and required outcome mapping, require final, released, current and admissible determination without unresolved restriction/dispute. Qualification does not calculate marks or repeat Assessment.
+- **Storage and Content Security:** use owner staged transfer, claim/head/status and immutable reference, digest and byte count. Independently request/read exact content eligibility for the intended use; only positive current permitted content is relied upon. Unknown, unsafe or unqualified blocks attachment; no direct object-store access or raw evidence in events.
+- **Notifications and Observability:** use selected submitNotice/status and qualified receipt; receipt is not delivery unless qualified. Hold a mandated notice procedure until satisfied. Optional recorder uses declared aggregate measures and no subject IDs; disabled/dropped signals never change business outcome.
+- **Logging:** use declared code/version, category, classification, purpose and retention/disclosure/preservation references. Map warning to warn and critical to fatal; no sensitive raw evidence or subject details. Keep stable eventId for reconciliation; diagnostic receipt is not Audit evidence. Loss uses bounded readiness diagnostics, not a second audit store.
+- **Presentation:** mount selected Theme Manager and UI Nuxt contributions. Read reactive effectiveTheme through useThemeRuntime(); null denotes the known bundled default, not a missing provider. Use registered UI interaction primitives and semantic tokens; no synthetic theme service, custom replacement or unstyled mode. Headless operation remains available.
+- **UTC:** host selects the read-only Infrastructure utc-assurance resource (kind utc-synchronisation). Its read-only port returns the qualified projection only after host-side schema, identical installation, applied policy, authenticated witness, offset/uncertainty, freshness and expiry checks against effective approved bounds. Missing/malformed evidence is unknown; expired or insufficient evidence degraded. Read Clock now/read separately, and recheck both before committing a consequential effect; no positive effect on unknown/degraded time. No NTP, synchroniser or time-setting privileges in Qualification.
+
 
 ## Client and server functions
 
@@ -710,7 +814,7 @@ The owner supplies native contribution declarations for designated provider regi
 
 Transactions commit source revision, receipt, audit capture intent and outbox together. Serialise competing decisions on the aggregate; validate unique award, expected revision and mandate/policy freshness at commit. Retry identical request returns original receipt only after current disclosure authority; same key with different payload conflicts. Use durable lifetime deduplication for final decisions and external requests; other keys retained at least 30 days or longer applicable retry window. No distributed atomicity. Backup/restore preserves decisions, history and keys; fence writers on recovery; reconcile outgoing events, mandatory evidence and external requests before reopening affected commands. Apply source retention and holds (§4); archive immutable decisions and retain attributable proof or lawfully minimised tombstones; hard delete only when no required record or hold remains and authorised retention instruction permits it. Migrations preserve historic rule, effective time and event identity; reject incompatible schema rather than initialise over existing data.
 
-Clock supplies UTC instant and confidence. Store millisecond precision, interpret jurisdiction calendar/deadlines with explicit IANA zone/calendar and approved DST ambiguity rules. Never use client clock for mandate freshness, decision or expiry; unknown time blocks consequential transitions, labelled historical reads may continue. Scheduler invokes bounded due-work handlers: every five minutes recheck deadlines, expired proof and pending external reconciliation; hourly reconcile outbox and audit receipts; daily review retention/teach-out. Trigger on relevant source changes as they arrive; scheduled jobs catch up after outage. Lease by scope and job; no overlapping same work item, checkpoint, bounded batch of 100, no indefinite lock, cancellation before commit only. Retry transient work with exponential 1 min to 1 hour, six consecutive attempts then operator intervention; missed triggers replay by durable cursor. Expired permission/proof never renews through retry. Manual reconcile available; source work status and delivery receipt remain separate.
+Clock supplies ordinary UTC readings, not confidence; separately qualified Infrastructure UTC assurance is mandatory for consequential effects. Store millisecond precision, interpret jurisdiction calendar/deadlines with explicit IANA zone/calendar and approved DST ambiguity rules. Never use client clock for mandate freshness, decision or expiry; unknown time blocks consequential transitions, labelled historical reads may continue. Scheduler invokes bounded due-work handlers: every five minutes recheck deadlines, expired proof and pending external reconciliation; hourly reconcile outbox and audit receipts; daily review retention/teach-out. Trigger on relevant source changes as they arrive; scheduled jobs catch up after outage. Lease by scope and job; no overlapping same work item, checkpoint, bounded batch of 100, no indefinite lock, cancellation before commit only. Retry transient work with exponential 1 min to 1 hour, six consecutive attempts then operator intervention; missed triggers replay by durable cursor. Expired permission/proof never renews through retry. Manual reconcile available; source work status and delivery receipt remain separate.
 
 Operational target on accepted reference PostgreSQL, 100 concurrent callers, 100,000 cases, 10,000 schemes, 1 million evidence references per tenant: p95 native paged reads ≤500 ms, local eligibility ≤2 s with 200 criteria/500 evidence references, local non-provider commit ≤1 s excluding externally mandated procedure; sustain 20 read and 5 command requests/s tenant for 15 minutes without cross-tenant starvation. Provider calls deadline 10 s, local requests deadline 5 s, no unbounded scans. Lists 25 default/100 max; evidence max 500/case; import 100 records/1 MiB per request, export 10,000 records/10 MiB per snapshot, bounded per tenant concurrent jobs 2 and 10 concurrent writes, 120 reads/min/user and 30 mutations/min/user (host may lower). Reject above capacity explicitly, retry with backoff; split/retry exports without silent truncation. RPO ≤15 min accidental loss and RTO ≤4 h under agreed operator protection profile; never report recovery prematurely or treat lost acknowledged award as not committed. Scale read/load and workers independently only with firm tenant budgets and transaction fencing.
 
@@ -725,8 +829,6 @@ export function createQualificationSubstitute<E>(o:{environment:'test';providers
 
 Owner-supplied substitute only in isolated test configuration; never an operational fallback. Reproduce exact service/HTTP results, authorisation and concealment, scope, source failure, disclosure, credit allocation and lifecycle, duplicate/conflicting command handling, revision and independent decision authority, qualified effective time, event sequence and operation uncertainty. Test fixtures cannot grant production permission. Verify every operation and applicable route with success, invalid input, denied/concealed, stale and unavailability cases. Exercise source corrections without auto-revocation, concurrent final awards, credit reuse, outbox commit ordering, external uncertainty, appeals, legal holds, recovery and access revocation. Independently consume from this contract, verify real scoped PostgreSQL DB-01, actual providers and UTC assurance, stated capacity and recovery limits, accessible optional presentation and complete composition within 50 lines. Fixture acceptance is not real-provider evidence. Actual official authority, jurisdiction, legal and recognition requirements require qualified evidence.
 
-### Outstanding cross-artefact reconciliation
+### Provider publication and operational acceptance
 
-The scoped IAM facet is published but the suite's legacy contract is not reconciled; verify actual target context, assurance and permission catalogue. Verification's Credentials-facing facet needs explicit mandate scope (issuer, scheme, centre, cohort, acts and delegation). Training competency, Course outcome and Enrolment status interfaces are unpublished; do not invent them. Party is Subscription-facing only. Logging's broader target is incomplete. Theme Manager has no approved target identifier. Confirm exact Assessment, Storage, Content Security, Notifications and Observability Qualification-specific bindings and supplier shapes where unknown above. Clock's UTC assurance distinction requires authoritative design clarification. Other published compatibility labels are not operational proof: reconcile exact provider purpose, constraints, scope, source revisions and error mappings in owner-published contracts before affected activation. Existing Credentials-facing award facet is preserved; other outbound consumers must use approved scoped projections, not reverse package dependencies.
-
-The provider gaps prevent a claim that all dependencies are ready; independently implement the owned behaviour and consume/mock the Qualification-facing surface while owner contract reconciliation is pending. No other repository changes are implied.
+The conceptual source relationships are reconciled in [Architecture PR #265](https://github.com/nuxt-layers/architecture/pull/265), including Training competency, Course learning outcomes, Enrolment standing, Party reference, Verification awarding mandate and claim, Theme Manager and Infrastructure UTC assurance. Existing published facets remain unchanged. The target projections above are independently implementable and mockable; the owning repositories must publish their actual compatible facets before production activation. The declarations distinguish published from target-only provider bindings. Verify actual provider publication, integration, permission and scope enforcement, time quality and operational readiness in the subsequent implementation and acceptance phase. No production implementation, test result or operational compatibility is claimed.
