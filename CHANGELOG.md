@@ -1,0 +1,10 @@
+# Changelog
+
+## Unreleased
+
+- Prepare the Qualification target public contract, repository guidance and machine-readable declarations for independent implementation and consumer development.
+- Retain the existing compatibility-1 Credentials-facing award-decision facet.
+
+## 2026-12-24
+
+- Publish the Credentials-facing award-decision target facet. No production implementation or release is recorded.

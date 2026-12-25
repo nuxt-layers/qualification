@@ -1,0 +1,289 @@
+{
+  "schemaVersion": "1",
+  "name": "@nuxt-layers/qualification",
+  "version": "0.0.0",
+  "classification": "domain",
+  "status": "target-contract",
+  "provides": [
+    {
+      "capability": "QualificationService",
+      "contractVersion": "1",
+      "interfaces": [
+        "scheme-definition",
+        "award-eligibility",
+        "award-decision",
+        "award-appeal",
+        "award-history",
+        "authority-assertions",
+        "external-award-reconciliation",
+        "qualification-comparison",
+        "qualification-http",
+        "qualification-events",
+        "qualification-report-source",
+        "qualification-work",
+        "qualification-settings",
+        "qualification-errors",
+        "qualification-presentation",
+        "qualification-discovery",
+        "help-resources",
+        "internationalisation-resources"
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "capability": "IAMIntegration",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "caller-resolution",
+        "access-decision-port"
+      ],
+      "purpose": "ScopedIAM.resolveScopedCaller/decideScoped; legacy suite target reconciliation pending"
+    },
+    {
+      "capability": "Clock",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "current-time",
+        "temporal-arithmetic",
+        "time-zone-interpretation"
+      ],
+      "purpose": "ClockInstance.now/read/add/compare and explicit temporal/zone methods; separately qualified UTC required"
+    },
+    {
+      "capability": "Configuration",
+      "contractVersion": "^2",
+      "optional": false,
+      "interfaces": [
+        "effective-settings",
+        "setting-declaration"
+      ],
+      "purpose": "resolveScopeEffective, resolveQualifiedScopeSnapshot, setting declarations"
+    },
+    {
+      "capability": "ErrorNormalisation",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "normalise-error"
+      ],
+      "purpose": "normaliseError"
+    },
+    {
+      "capability": "Audit",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "evidence-intake"
+      ],
+      "purpose": "submit, reconcileReceipt; source assertion catalogue"
+    },
+    {
+      "capability": "Logging",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "diagnostic-intake"
+      ],
+      "purpose": "producer diagnostic-intake/receipt facet; broader target incomplete"
+    },
+    {
+      "capability": "MessageQueue",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "message-handoff"
+      ],
+      "purpose": "MqService.handoff, owner claim and custody receipt"
+    },
+    {
+      "capability": "Scheduler",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "schedule-registration"
+      ],
+      "purpose": "SchedulerService.registerContribution, bounded source handlers"
+    },
+    {
+      "capability": "Policy",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "policy-evaluation"
+      ],
+      "purpose": "PolicyService.evaluatePolicy, qualifyEvaluation"
+    },
+    {
+      "capability": "LegalCompliance",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "qualified-constraint",
+        "hold-instruction"
+      ],
+      "purpose": "qualified constraint and hold query"
+    },
+    {
+      "capability": "Privacy",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "disclosure-constraint",
+        "retention-coordination"
+      ],
+      "purpose": "PrivacyService disclosure and retention coordination"
+    },
+    {
+      "capability": "Verification",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "qualified-finding",
+        "issuer-trust"
+      ],
+      "purpose": "VerificationCredentialsV1.Service limited to its actual scope and purpose; broader mandate assertion pending"
+    },
+    {
+      "capability": "Workflow",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "procedure-requirement-evidence"
+      ],
+      "purpose": "WorkflowService.getOutcome, exact source/procedure binding"
+    },
+    {
+      "capability": "Party",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "party-reference"
+      ],
+      "purpose": "Subscription-facing reference facet; Qualification scope reconciliation pending"
+    },
+    {
+      "capability": "AssessmentService",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "assessment-results"
+      ],
+      "purpose": "final moderated result source projection; Credentials facet cannot replace full evidence"
+    },
+    {
+      "capability": "Training",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "completion-decision"
+      ],
+      "purpose": "TrainingCompletionV1.Service compatibility 1 published; competency-finding unpublished"
+    },
+    {
+      "capability": "Training",
+      "contractVersion": null,
+      "contractStatus": "unpublished",
+      "optional": true,
+      "interfaces": [
+        "competency-finding"
+      ],
+      "purpose": "TrainingCompletionV1.Service compatibility 1 published; competency-finding unpublished"
+    },
+    {
+      "capability": "Course",
+      "contractVersion": null,
+      "contractStatus": "unpublished",
+      "optional": true,
+      "interfaces": [
+        "learning-outcomes"
+      ],
+      "purpose": "Booking offering facet does not publish learning-outcomes projection"
+    },
+    {
+      "capability": "Enrolment",
+      "contractVersion": null,
+      "contractStatus": "unpublished",
+      "optional": true,
+      "interfaces": [
+        "enrolment-status"
+      ],
+      "purpose": "UUID dependency facet only; enrolment-status unpublished"
+    },
+    {
+      "capability": "IntegrationsService",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "provider-operation",
+        "callback-intake"
+      ],
+      "purpose": "IntegrationsService provider-operation/callback-intake/reconciliation"
+    },
+    {
+      "capability": "Storage",
+      "contractVersion": "^2",
+      "optional": true,
+      "interfaces": [
+        "staged-transfer",
+        "byte-integrity"
+      ],
+      "purpose": "StorageService staged-transfer and byte-integrity"
+    },
+    {
+      "capability": "ContentSecurity",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "eligibility"
+      ],
+      "purpose": "ContentSecurityService eligibility for exact evidence revision/use"
+    },
+    {
+      "capability": "Notifications",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "notice-intake"
+      ],
+      "purpose": "Notifications.submitNotice; qualified receipt"
+    },
+    {
+      "capability": "ThemeManager",
+      "contractVersion": null,
+      "contractStatus": "unpublished",
+      "optional": true,
+      "interfaces": [
+        "effective-theme"
+      ],
+      "purpose": "legacy effective theme surface; target compatibility identifier not established"
+    },
+    {
+      "capability": "UI",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "interaction-primitives"
+      ],
+      "purpose": "shared interaction primitives"
+    },
+    {
+      "capability": "Observability",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "signal-intake"
+      ],
+      "purpose": "qualified recorder signal-intake"
+    }
+  ],
+  "publicExports": [
+    ".",
+    "./contracts",
+    "./client",
+    "./nuxt",
+    "./testing"
+  ]
+}

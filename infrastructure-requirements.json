@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "artefact": "qualification",
+  "requirements": [
+    {
+      "id": "owned-database",
+      "kind": "database",
+      "port": "database",
+      "contract": "CONTRACT.md",
+      "compatibility": "pg-compatible host pool; reference PostgreSQL 18; qualification schema, separate scoped migration/runtime/diagnostic identities, atomic owner transaction, outbox and recovery; DB-01",
+      "optional": false,
+      "failureBehavior": "Reject affected commands and report unavailable or uncertain if interrupted; never substitute memory. Fence and reconcile outstanding effects before reopening."
+    }
+  ]
+}
